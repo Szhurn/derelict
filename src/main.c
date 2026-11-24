@@ -1,0 +1,138 @@
+/*
+ * main.c -- the platform layer.
+ *
+ * This is the only file that knows SDL exists. It plays the role of the
+ * physical hardware: it opens a window, reads the keyboard and gamepad,
+ * keeps time, and copies our 320x200 framebuffer to the screen.
+ *
+ * You don't need to change this file for the first exercises, but read it:
+ * the main loop at the bottom is the heartbeat of every game.
+ */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include "console.h"
+
+uint8_t  fb[SCREEN_H][SCREEN_W];
+uint32_t palette[256];
+
+/* Real colors after palette lookup, handed to SDL each frame. */
+static uint32_t rgb_frame[SCREEN_H][SCREEN_W];
+
+static SDL_Gamepad *gamepad = NULL;
+
+static uint32_t read_input(void)
+{
+    const bool *key = SDL_GetKeyboardState(NULL);
+    uint32_t in = 0;
+
+    if (key[SDL_SCANCODE_UP]    || key[SDL_SCANCODE_W]) in |= BTN_UP;
+    if (key[SDL_SCANCODE_DOWN]  || key[SDL_SCANCODE_S]) in |= BTN_DOWN;
+    if (key[SDL_SCANCODE_LEFT]  || key[SDL_SCANCODE_A]) in |= BTN_LEFT;
+    if (key[SDL_SCANCODE_RIGHT] || key[SDL_SCANCODE_D]) in |= BTN_RIGHT;
+    if (key[SDL_SCANCODE_Z]) in |= BTN_A;
+    if (key[SDL_SCANCODE_X]) in |= BTN_B;
+
+    if (gamepad) {
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP))    in |= BTN_UP;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))  in |= BTN_DOWN;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))  in |= BTN_LEFT;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) in |= BTN_RIGHT;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH))      in |= BTN_A;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST))       in |= BTN_B;
+    }
+    return in;
+}
+
+/* Palette lookup: turn each 1-byte pixel into a 4-byte real color.
+ * This loop runs 64,000 times per frame -- a future candidate for assembly. */
+static void resolve_palette(void)
+{
+    for (int y = 0; y < SCREEN_H; y++)
+        for (int x = 0; x < SCREEN_W; x++)
+            rgb_frame[y][x] = palette[fb[y][x]];
+}
+
+int main(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+        SDL_Log("SDL_Init failed: %s", SDL_GetError());
+        return 1;
+    }
+
+    SDL_Window   *window;
+    SDL_Renderer *renderer;
+    /* 1280x800 = 320x200 scaled 4x, which is exactly the Steam Deck screen. */
+    if (!SDL_CreateWindowAndRenderer("DERELICT", SCREEN_W * 4, SCREEN_H * 4,
+                                     SDL_WINDOW_RESIZABLE, &window, &renderer)) {
+        SDL_Log("Window creation failed: %s", SDL_GetError());
+        return 1;
+    }
+    SDL_SetRenderVSync(renderer, 1);
+
+    /* Whatever size the window is, show our 320x200 image at the largest
+     * whole-number scale that fits, with black borders. Pixels stay crisp. */
+    SDL_SetRenderLogicalPresentation(renderer, SCREEN_W, SCREEN_H,
+                                     SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+
+    SDL_Texture *screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888,
+                                            SDL_TEXTUREACCESS_STREAMING,
+                                            SCREEN_W, SCREEN_H);
+    SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
+
+    game_init();
+
+    /* ---- The main loop ----
+     * Logic runs at a FIXED 60 ticks/second no matter how fast the monitor is.
+     * We measure real time passed, and run as many ticks as needed to catch up.
+     * This keeps the game identical on a 60 Hz laptop and a 144 Hz monitor. */
+    const Uint64 tick_ns = 1000000000ull / TICKS_PER_SECOND;
+    Uint64 previous = SDL_GetTicksNS();
+    Uint64 lag = 0;
+    bool running = true;
+
+    while (running) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT) running = false;
+            if (e.type == SDL_EVENT_KEY_DOWN) {
+                if (e.key.key == SDLK_ESCAPE) running = false;
+                if (e.key.key == SDLK_F11) {
+                    bool fs = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+                    SDL_SetWindowFullscreen(window, !fs);
+                }
+            }
+            if (e.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
+                gamepad = SDL_OpenGamepad(e.gdevice.which);
+            if (e.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad &&
+                e.gdevice.which == SDL_GetGamepadID(gamepad)) {
+                SDL_CloseGamepad(gamepad);
+                gamepad = NULL;
+            }
+        }
+
+        Uint64 now = SDL_GetTicksNS();
+        lag += now - previous;
+        previous = now;
+        if (lag > tick_ns * 10) lag = tick_ns * 10;   /* don't spiral after a stall */
+
+        uint32_t input = read_input();
+        while (lag >= tick_ns) {
+            game_tick(input);
+            lag -= tick_ns;
+        }
+
+        game_draw();
+        resolve_palette();
+
+        SDL_UpdateTexture(screen, NULL, rgb_frame, SCREEN_W * sizeof(uint32_t));
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderTexture(renderer, screen, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    }
+
+    SDL_Quit();
+    return 0;
+}

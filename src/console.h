@@ -1,0 +1,49 @@
+/*
+ * console.h -- the "hardware spec" of our imaginary machine.
+ *
+ * Everything the game is allowed to touch is described here. If it isn't in
+ * this file, the game doesn't get to use it. That's the constraint.
+ *
+ *   Screen:   320 x 200, 1 byte per pixel (an index into the palette)
+ *   Palette:  256 colors, each 0xRRGGBB, changeable at any time
+ *   Timing:   game logic runs at a fixed 60 ticks per second
+ *   Input:    a handful of buttons, read as bits
+ */
+#ifndef CONSOLE_H
+#define CONSOLE_H
+
+#include <stdint.h>
+
+#define SCREEN_W 320
+#define SCREEN_H 200
+#define TICKS_PER_SECOND 60
+
+/* The framebuffer. fb[y][x] holds a palette index (0..255).
+ * This is our "video RAM": the game writes bytes here, and the platform
+ * layer turns them into real colors once per frame. */
+extern uint8_t fb[SCREEN_H][SCREEN_W];
+
+/* The palette. palette[i] = 0xRRGGBB for color index i. */
+extern uint32_t palette[256];
+
+/* Buttons, packed into one integer. Test with: if (input & BTN_LEFT) ... */
+enum {
+    BTN_UP    = 1 << 0,
+    BTN_DOWN  = 1 << 1,
+    BTN_LEFT  = 1 << 2,
+    BTN_RIGHT = 1 << 3,
+    BTN_A     = 1 << 4,   /* Z key / gamepad south button */
+    BTN_B     = 1 << 5,   /* X key / gamepad east button  */
+};
+
+/* ---- gfx.c ---- */
+void gfx_clear(uint8_t color);
+void gfx_pixel(int x, int y, uint8_t color);
+void gfx_line(int x0, int y0, int x1, int y1, uint8_t color);
+
+/* ---- game.c ---- the platform layer calls these */
+void game_init(void);
+void game_tick(uint32_t input);   /* called exactly 60 times per second */
+void game_draw(void);             /* called once per displayed frame    */
+
+#endif
