@@ -1,5 +1,5 @@
 /*
- * game.c -- the game. Right now: a test screen and a cube you can rotate.
+ * game.c -- the game: currently a fixed-point 3D test scene.
  */
 #include <math.h>
 #include "console.h"
@@ -59,7 +59,8 @@ static fix fix_cos(angle a)  /* sin, a quarter turn (2^30) ahead */
     return sin_table[(a + (1u << 30)) >> 22];
 }
 
-/*matrix*/
+/*------3D math --------------------------------------------------------------*/
+typedef struct { fix x, y, z; } Vec3;
 typedef struct { fix m[3][3]; } Mat3;  /* m[row][col] */
 
 static Mat3 mat_rotation (angle ax, angle ay)
@@ -70,7 +71,7 @@ static Mat3 mat_rotation (angle ax, angle ay)
     r.m[0][0] = cy;               r.m[0][1] = 0;       r.m[0][2] = sy;
     r.m[1][0] = fix_mul(sx, sy);  r.m[1][1] = cx;      r.m[1][2] = -fix_mul(sx, cy);
     r.m[2][0] = -fix_mul(cx, sy); r.m[2][1] = sx;      r.m[2][2] = fix_mul(cx, cy);
-	return r;
+    return r;
 }
 
 static Vec3 mat_apply(const Mat3 *m, Vec3 v)
@@ -85,7 +86,7 @@ static Vec3 mat_apply(const Mat3 *m, Vec3 v)
 /* ---- The cube -------------------------------------------------------------
  * 8 corners in 3D, centered on the origin, and 12 edges joining them.
  * Coordinates are in "world units"; the cube is 2 units on each side. */
-typedef struct { fix x, y, z; } Vec3;
+
 
 static const Vec3 cube_verts[8] = {
     {FIX(-1),FIX(-1),FIX(-1)}, {FIX(1),FIX(-1),FIX(-1)}, {FIX(1), FIX(1),FIX(-1)}, {FIX(-1), FIX(1),FIX(-1)},
@@ -102,55 +103,9 @@ static angle angle_y = DEG(34.4);   /* spin left/right */
 static int   auto_spin = 1;
 static int   a_was_down = 0;
 
-/* ===========================================================================
- * EXERCISE 2a: rotate a point.
- *
- * Rotate v around the Y axis by angle_y (spins it left/right), THEN around
- * the X axis by angle_x (tilts it up/down). Return the rotated point.
- *
- * You need sinf() and cosf(). For a rotation around Y, only x and z change;
- * y stays the same. Around X, only y and z change. Work out the formulas on
- * paper first: rotate the point (1,0) by 90 degrees in 2D and check you get
- * (0,1). That 2D rotation is all a 3D rotation around one axis is.
- * =========================================================================== */
-static Vec3 rotate(Vec3 v)
-{
-    //Rotate Y
-    fix cy = fix_cos(angle_y);
-    fix sy = fix_sin(angle_y);
 
-    fix x1 = fix_mul(v.x, cy) + fix_mul(v.z, sy);
-    fix y1 = v.y;
-    fix z1 = fix_mul(-v.x, sy) + fix_mul(v.z, cy);
 
-    //Rotate X
-    fix cx = fix_cos(angle_x);
-    fix sx = fix_sin(angle_x);
-
-    fix new_x = x1;
-    fix new_y = fix_mul(y1, cx) - fix_mul(z1, sx);
-    fix new_z = fix_mul(y1, sx) + fix_mul(z1, cx);
-
-    Vec3 r = { .x = new_x, .y = new_y, .z = new_z };
-
-    return r;
-}
-
-/* ===========================================================================
- * EXERCISE 2b: project a 3D point onto the 2D screen.
- *
- * The camera sits at the origin looking down +Z. Before projecting, push
- * the cube away from the camera by adding CAMERA_DIST to z, or it would be
- * wrapped around your head.
- *
- * Perspective is one idea: things twice as far away look half as big.
- * So screen position = (x / z, y / z), scaled up by a "focal length" and
- * shifted so (0,0) lands in the middle of the screen. Remember that on screen
- * y grows DOWNWARD, while in our world y grows UPWARD.
- *
- * Write the result into *sx, *sy.
- * Try changing FOCAL afterwards and watch what happens to the perspective.
- * =========================================================================== */
+/* Perspective projection: 3D point -> screen pixel. Multiply before dividing to keep precision. */
 #define CAMERA_DIST FIX(5)
 #define FOCAL       320
 
