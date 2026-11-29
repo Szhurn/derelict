@@ -40,6 +40,7 @@ enum {
 void gfx_clear(uint8_t color);
 void gfx_pixel(int x, int y, uint8_t color);
 void gfx_line(int x0, int y0, int x1, int y1, uint8_t color);
+void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint8_t color);
 
 /* ---- game.c ---- the platform layer calls these */
 void game_init(void);

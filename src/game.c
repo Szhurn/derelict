@@ -92,17 +92,20 @@ static const Vec3 cube_verts[8] = {
     {FIX(-1),FIX(-1),FIX(-1)}, {FIX(1),FIX(-1),FIX(-1)}, {FIX(1), FIX(1),FIX(-1)}, {FIX(-1), FIX(1),FIX(-1)},
     {FIX(-1),FIX(-1),FIX(1)}, {FIX(1),FIX(-1),FIX(1)}, {FIX(1), FIX(1),FIX(1)}, {FIX(-1),FIX(1),FIX(1)},
 };
-static const int cube_edges[12][2] = {
-    {0,1},{1,2},{2,3},{3,0},   /* back face  */
-    {4,5},{5,6},{6,7},{7,4},   /* front face */
-    {0,4},{1,5},{2,6},{3,7},   /* connectors */
-};
+
+static const int cube_tris[12][3] = {
+    {0,2,1},{0,3,2},   /* back face  */
+    {4,5,6},{4,6,7},   /* front face */
+    {0,7,3},{0,4,7},   /* left side  */
+    {1,2,6},{1,6,5},   /* right side */
+    {3,6,2},{3,7,6},   /* top        */
+    {0,1,5},{0,5,4},   /* bottom     */
+};  
 
 static angle angle_x = DEG(22.9);   /* tilt up/down    */
 static angle angle_y = DEG(34.4);   /* spin left/right */
 static int   auto_spin = 1;
 static int   a_was_down = 0;
-
 
 
 /* Perspective projection: 3D point -> screen pixel. Multiply before dividing to keep precision. */
@@ -175,8 +178,16 @@ void game_draw(void)
     for (int i = 0; i < 8; i++)
         project(mat_apply(&rot, cube_verts[i]), &sx[i], &sy[i]);
 
-    for (int e = 0; e < 12; e++) {
-        int a = cube_edges[e][0], b = cube_edges[e][1];
-        gfx_line(sx[a], sy[a], sx[b], sy[b], COL_GREEN(60));
+    for (int t = 0; t < 12; t++) {
+        int a = cube_tris[t][0];
+        int b = cube_tris[t][1];
+        int c = cube_tris[t][2];
+
+        gfx_triangle(
+            sx[a], sy[a],
+            sx[b], sy[b],
+            sx[c], sy[c],
+            COL_GREEN(10 + t * 4)
+        );
     }
 }

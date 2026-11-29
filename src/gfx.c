@@ -3,6 +3,7 @@
  */
 #include <string.h>
 #include "console.h"
+#include <stdlib.h>
 
 void gfx_clear(uint8_t color)
 {
@@ -46,5 +47,73 @@ void gfx_line(int x0, int y0, int x1, int y1, uint8_t color)
         e2 = 2 * err;
         if (e2 >= dy) { err += dy; x0 += sx; }
         if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+static int max3(int a, int b, int c) {
+    return a > b ? (a > c ? a : c) : (b > c ? b : c);
+}
+
+static int min3(int a, int b, int c) {
+    return a < b ? (a < c ? a : c) : (b < c ? b : c);
+}
+
+static int edge(int ax, int ay, int bx, int by, int cx, int cy)
+{
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+}
+
+void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint8_t color)
+{
+    if(edge(x0, y0, x1, y1, x2, y2) <= 0) {
+        return;
+	}
+
+	int minx = min3(x0, x1, x2);
+	int maxx = max3(x0, x1, x2);
+	int miny = min3(y0, y1, y2);
+	int maxy = max3(y0, y1, y2);
+
+	if (minx <= 0) minx = 0;
+	if (maxx >= SCREEN_W) maxx = SCREEN_W - 1;
+	if (miny <= 0) miny = 0;
+	if (maxy >= SCREEN_H) maxy = SCREEN_H - 1;
+
+    int w0_dx = -(y1 - y0);
+    int w0_dy = (x1 - x0);
+
+    int w1_dx = -(y2 - y1);
+    int w1_dy = (x2 - x1);
+
+    int w2_dx = -(y0 - y2);
+    int w2_dy = (x0 - x2);
+
+    int w0_row = edge(x0, y0, x1, y1, minx, miny);
+    int w1_row = edge(x1, y1, x2, y2, minx, miny);
+    int w2_row = edge(x2, y2, x0, y0, minx, miny);
+
+	//rasterize triangle
+    for (int y = miny; y <= maxy; y++) {
+
+        int w0 = w0_row;
+        int w1 = w1_row;
+        int w2 = w2_row;
+
+        for (int x = minx; x <= maxx; x++) {
+
+            if ((w0 | w1 | w2) >= 0) {
+                fb[y][x] = color;
+            }
+
+            // Move one pixel right.
+            w0 += w0_dx;
+            w1 += w1_dx;
+            w2 += w2_dx;
+        }
+
+        // Move one row down.
+        w0_row += w0_dy;
+        w1_row += w1_dy;
+        w2_row += w2_dy;
     }
 }
