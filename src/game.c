@@ -59,6 +59,29 @@ static fix fix_cos(angle a)  /* sin, a quarter turn (2^30) ahead */
     return sin_table[(a + (1u << 30)) >> 22];
 }
 
+/*matrix*/
+typedef struct { fix m[3][3]; } Mat3;  /* m[row][col] */
+
+static Mat3 mat_rotation (angle ax, angle ay)
+{
+    fix cx = fix_cos(ax), sx = fix_sin(ax);
+    fix cy = fix_cos(ay), sy = fix_sin(ay);
+    Mat3 r;
+    r.m[0][0] = cy;               r.m[0][1] = 0;       r.m[0][2] = sy;
+    r.m[1][0] = fix_mul(sx, sy);  r.m[1][1] = cx;      r.m[1][2] = -fix_mul(sx, cy);
+    r.m[2][0] = -fix_mul(cx, sy); r.m[2][1] = sx;      r.m[2][2] = fix_mul(cx, cy);
+	return r;
+}
+
+static Vec3 mat_apply(const Mat3 *m, Vec3 v)
+{
+    Vec3 r;
+    r.x = fix_mul(m->m[0][0], v.x) + fix_mul(m->m[0][1], v.y) + fix_mul(m->m[0][2], v.z);
+    r.y = fix_mul(m->m[1][0], v.x) + fix_mul(m->m[1][1], v.y) + fix_mul(m->m[1][2], v.z);
+    r.z = fix_mul(m->m[2][0], v.x) + fix_mul(m->m[2][1], v.y) + fix_mul(m->m[2][2], v.z);
+    return r;
+}
+
 /* ---- The cube -------------------------------------------------------------
  * 8 corners in 3D, centered on the origin, and 12 edges joining them.
  * Coordinates are in "world units"; the cube is 2 units on each side. */
@@ -136,7 +159,7 @@ static void project(Vec3 v, int *sx, int *sy)
     fix z = v.z + CAMERA_DIST;
 
     *sx = v.x * FOCAL / z + SCREEN_W / 2;
-    *sy = v.y * FOCAL / z + SCREEN_H / 2;
+    *sy = -v.y * FOCAL / z + SCREEN_H / 2;
 }
 
 /* ---- Game hooks ---------------------------------------------------------- */
@@ -190,10 +213,12 @@ void game_draw(void)
     gfx_clear(COL_BLACK);
     draw_test_pattern();
 
+	Mat3 rot = mat_rotation(angle_x, angle_y);
+
     /* Transform all 8 corners once, then draw the 12 edges between them. */
     int sx[8], sy[8];
     for (int i = 0; i < 8; i++)
-        project(rotate(cube_verts[i]), &sx[i], &sy[i]);
+        project(mat_apply(&rot, cube_verts[i]), &sx[i], &sy[i]);
 
     for (int e = 0; e < 12; e++) {
         int a = cube_edges[e][0], b = cube_edges[e][1];
