@@ -83,6 +83,13 @@ static Vec3 mat_apply(const Mat3 *m, Vec3 v)
     return r;
 }
 
+static fix vec_dot(Vec3 a, Vec3 b)
+{
+    return fix_mul(a.x, b.x) + fix_mul(a.y, b.y) + fix_mul(a.z, b.z);
+}
+
+static const Vec3 light_dir = { -148, 148, -148 };  /* light comes from the camera direction */
+
 /* ---- The cube -------------------------------------------------------------
  * 8 corners in 3D, centered on the origin, and 12 edges joining them.
  * Coordinates are in "world units"; the cube is 2 units on each side. */
@@ -101,6 +108,15 @@ static const int cube_tris[12][3] = {
     {3,6,2},{3,7,6},   /* top        */
     {0,1,5},{0,5,4},   /* bottom     */
 };  
+
+static const Vec3 cube_normals[12] = {
+    {0, 0, FIX(-1)}, {0, 0, FIX(-1)},   /* back face  */
+    {0, 0, FIX(1)},  {0, 0, FIX(1)},    /* front face */
+    {FIX(-1), 0, 0}, {FIX(-1), 0, 0},   /* left side  */
+    {FIX(1), 0, 0},  {FIX(1), 0, 0},    /* right side */
+    {0, FIX(1), 0},  {0, FIX(1), 0},    /* top        */
+    {0, FIX(-1), 0}, {0, FIX(-1), 0},   /* bottom     */
+};
 
 static angle angle_x = DEG(22.9);   /* tilt up/down    */
 static angle angle_y = DEG(34.4);   /* spin left/right */
@@ -183,11 +199,16 @@ void game_draw(void)
         int b = cube_tris[t][1];
         int c = cube_tris[t][2];
 
+		Vec3 n = mat_apply(&rot, cube_normals[t]);
+		fix dp = vec_dot(n, light_dir);
+        if (dp < 0) dp = 0;
+		uint8_t color = COL_GREEN(10 + (int)(dp * 50 / FIX_SCALE));
+
         gfx_triangle(
             sx[a], sy[a],
             sx[b], sy[b],
             sx[c], sy[c],
-            COL_GREEN(10 + t * 4)
+            color
         );
     }
 }
