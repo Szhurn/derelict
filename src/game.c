@@ -18,6 +18,7 @@
 #define COL_AMBER(n) (64 + (n))     /* n = 0..63 */
 #define COL_WHITE  255
 
+
 static void build_palette(void)
 {
     palette[COL_BLACK] = 0x000000;
@@ -30,6 +31,26 @@ static void build_palette(void)
         palette[COL_AMBER(i)] = (uint32_t)(a << 16 | (a * 3 / 5) << 8 | (a / 8));
     }
     palette[COL_WHITE] = 0xFFFFFF;
+}
+
+/*------ Fixed-point math ----------------------------------------------------*/
+#define FIX_SHIFT 8
+#define FIX_SCALE (1 << FIX_SHIFT)
+
+typedef int32_t fix;  /* 24.8 fixed point */
+static fix fix_mul(fix a, fix b)
+{
+    return (int32_t)(((int64_t)a * b) >> FIX_SHIFT);
+}
+
+static fix sin_table[1024];  /* 1024 samples of sin() from 0..2pi */
+static fix fix_sin(int angle)  /* any angle; 1024 units = one full turn */
+{
+    return sin_table[angle & 1023];
+}
+static fix fix_cos(int angle)  /* angle = 0..1023 */
+{
+    return sin_table[(angle + 256) & 1023];
 }
 
 /* ---- The cube -------------------------------------------------------------
@@ -84,9 +105,6 @@ static Vec3 rotate(Vec3 v)
     Vec3 r = { .x = new_x, .y = new_y, .z = new_z };
 
     return r;
-
-    
-
 }
 
 /* ===========================================================================
@@ -105,7 +123,7 @@ static Vec3 rotate(Vec3 v)
  * Try changing FOCAL afterwards and watch what happens to the perspective.
  * =========================================================================== */
 #define CAMERA_DIST 5.0f
-#define FOCAL       160.0f
+#define FOCAL       320.0f
 
 static void project(Vec3 v, int *sx, int *sy)
 {
@@ -120,6 +138,9 @@ static void project(Vec3 v, int *sx, int *sy)
 void game_init(void)
 {
     build_palette();
+    for (int i = 0; i < 1024; i++)
+        sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
+
 }
 
 void game_tick(uint32_t input)

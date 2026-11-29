@@ -14,8 +14,8 @@
 
 #include <stdint.h>
 
-#define SCREEN_W 320
-#define SCREEN_H 200
+#define SCREEN_W 640
+#define SCREEN_H 400
 #define TICKS_PER_SECOND 60
 
 /* The framebuffer. fb[y][x] holds a palette index (0..255).

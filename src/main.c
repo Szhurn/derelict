@@ -64,7 +64,7 @@ int main(int argc, char **argv)
     SDL_Window   *window;
     SDL_Renderer *renderer;
     /* 1280x800 = 320x200 scaled 4x, which is exactly the Steam Deck screen. */
-    if (!SDL_CreateWindowAndRenderer("DERELICT", SCREEN_W * 4, SCREEN_H * 4,
+    if (!SDL_CreateWindowAndRenderer("DERELICT", SCREEN_W * 2, SCREEN_H * 2,
                                      SDL_WINDOW_RESIZABLE, &window, &renderer)) {
         SDL_Log("Window creation failed: %s", SDL_GetError());
         return 1;
