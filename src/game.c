@@ -33,34 +33,40 @@ static void build_palette(void)
     palette[COL_WHITE] = 0xFFFFFF;
 }
 
+
 /*------ Fixed-point math ----------------------------------------------------*/
 #define FIX_SHIFT 8
 #define FIX_SCALE (1 << FIX_SHIFT)
 
-typedef int32_t fix;  /* 24.8 fixed point */
+typedef uint32_t angle;  /* 2^32 = one full turn; MUST be unsigned so it wraps */
+
+#define DEG(d) ((angle)((d) / 360.0 * 4294967296.0))  /* degrees -> angle, at compile time */
+#define FIX(n) ((fix)((n) * FIX_SCALE))
+
+typedef int32_t fix;  /* 24.8 fixed point */                               
 static fix fix_mul(fix a, fix b)
 {
     return (int32_t)(((int64_t)a * b) >> FIX_SHIFT);
 }
 
-static fix sin_table[1024];  /* 1024 samples of sin() from 0..2pi */
-static fix fix_sin(int angle)  /* any angle; 1024 units = one full turn */
+static fix sin_table[1024];  /* sin over one full turn, in 24.8 fixed point */
+static fix fix_sin(angle a)  /* top 10 bits of the angle index the table */
 {
-    return sin_table[angle & 1023];
+    return sin_table[a >> 22];
 }
-static fix fix_cos(int angle)  /* angle = 0..1023 */
+static fix fix_cos(angle a)  /* sin, a quarter turn (2^30) ahead */
 {
-    return sin_table[(angle + 256) & 1023];
+    return sin_table[(a + (1u << 30)) >> 22];
 }
 
 /* ---- The cube -------------------------------------------------------------
  * 8 corners in 3D, centered on the origin, and 12 edges joining them.
  * Coordinates are in "world units"; the cube is 2 units on each side. */
-typedef struct { float x, y, z; } Vec3;
+typedef struct { fix x, y, z; } Vec3;
 
 static const Vec3 cube_verts[8] = {
-    {-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
-    {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1},
+    {FIX(-1),FIX(-1),FIX(-1)}, {FIX(1),FIX(-1),FIX(-1)}, {FIX(1), FIX(1),FIX(-1)}, {FIX(-1), FIX(1),FIX(-1)},
+    {FIX(-1),FIX(-1),FIX(1)}, {FIX(1),FIX(-1),FIX(1)}, {FIX(1), FIX(1),FIX(1)}, {FIX(-1),FIX(1),FIX(1)},
 };
 static const int cube_edges[12][2] = {
     {0,1},{1,2},{2,3},{3,0},   /* back face  */
@@ -68,8 +74,8 @@ static const int cube_edges[12][2] = {
     {0,4},{1,5},{2,6},{3,7},   /* connectors */
 };
 
-static float angle_x = 0.4f;   /* radians: tilt up/down    */
-static float angle_y = 0.6f;   /* radians: spin left/right */
+static angle angle_x = DEG(22.9);   /* tilt up/down    */
+static angle angle_y = DEG(34.4);   /* spin left/right */
 static int   auto_spin = 1;
 static int   a_was_down = 0;
 
@@ -87,20 +93,20 @@ static int   a_was_down = 0;
 static Vec3 rotate(Vec3 v)
 {
     //Rotate Y
-    float cy = cosf(angle_y);
-    float sy = sinf(angle_y);
+    fix cy = fix_cos(angle_y);
+    fix sy = fix_sin(angle_y);
 
-    float x1 = v.x * cy + v.z * sy;
-    float y1 = v.y;
-    float z1 = -v.x * sy + v.z * cy;
+    fix x1 = fix_mul(v.x, cy) + fix_mul(v.z, sy);
+    fix y1 = v.y;
+    fix z1 = fix_mul(-v.x, sy) + fix_mul(v.z, cy);
 
     //Rotate X
-    float cx = cosf(angle_x);
-    float sx = sinf(angle_x);
+    fix cx = fix_cos(angle_x);
+    fix sx = fix_sin(angle_x);
 
-    float new_x = x1;
-    float new_y = y1 * cx - z1 * sx;
-    float new_z = y1 * sx + z1 * cx;
+    fix new_x = x1;
+    fix new_y = fix_mul(y1, cx) - fix_mul(z1, sx);
+    fix new_z = fix_mul(y1, sx) + fix_mul(z1, cx);
 
     Vec3 r = { .x = new_x, .y = new_y, .z = new_z };
 
@@ -122,15 +128,15 @@ static Vec3 rotate(Vec3 v)
  * Write the result into *sx, *sy.
  * Try changing FOCAL afterwards and watch what happens to the perspective.
  * =========================================================================== */
-#define CAMERA_DIST 5.0f
-#define FOCAL       320.0f
+#define CAMERA_DIST FIX(5)
+#define FOCAL       320
 
 static void project(Vec3 v, int *sx, int *sy)
 {
-    float z = v.z + CAMERA_DIST;
+    fix z = v.z + CAMERA_DIST;
 
-    *sx = (int)((v.x / z) * FOCAL + SCREEN_W / 2);
-    *sy = (int)(-(v.y / z) * FOCAL + SCREEN_H / 2);
+    *sx = v.x * FOCAL / z + SCREEN_W / 2;
+    *sy = v.y * FOCAL / z + SCREEN_H / 2;
 }
 
 /* ---- Game hooks ---------------------------------------------------------- */
@@ -145,7 +151,7 @@ void game_init(void)
 
 void game_tick(uint32_t input)
 {
-    const float speed = 0.03f;   /* radians per tick */
+    const angle speed = DEG(1.72);   /* per tick, while a key is held */
 
     if (input & BTN_LEFT)  angle_y -= speed;
     if (input & BTN_RIGHT) angle_y += speed;
@@ -157,7 +163,7 @@ void game_tick(uint32_t input)
     if (a_down && !a_was_down) auto_spin = !auto_spin;
     a_was_down = a_down;
 
-    if (auto_spin) angle_y += 0.01f;
+    if (auto_spin) angle_y += DEG(0.57);
 }
 
 static void draw_test_pattern(void)
