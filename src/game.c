@@ -4,7 +4,7 @@
 #include <math.h>
 #include "console.h"
 
-/* ---- Palette layout -------------------------------------------------------
+/* ---- Palette ----------------------------------------------------------------
  * We decide what each color index means. Keeping it organized now saves
  * pain later, and lets us do tricks like flashing the whole screen red during
  * a magnetar flare just by rewriting a few palette entries.
@@ -13,11 +13,10 @@
  *   64..127  an amber ramp, for warnings
  *   255      pure white
  */
-#define COL_BLACK  0
-#define COL_GREEN(n) (1 + (n))      /* n = 0..62 */
-#define COL_AMBER(n) (64 + (n))     /* n = 0..63 */
-#define COL_WHITE  255
-
+#define COL_BLACK     0
+#define COL_GREEN(n)  (1 + (n))     /* n = 0..62 */
+#define COL_AMBER(n)  (64 + (n))    /* n = 0..63 */
+#define COL_WHITE     255
 
 static void build_palette(void)
 {
@@ -33,44 +32,50 @@ static void build_palette(void)
     palette[COL_WHITE] = 0xFFFFFF;
 }
 
+/* ---- Fixed-point math -------------------------------------------------------
+ * fix:   24.8 fixed point, so FIX(1) = 256 means 1.0
+ * angle: 2^32 = one full turn
+ */
+#define FIX_SHIFT  8
+#define FIX_SCALE  (1 << FIX_SHIFT)
 
-/*------ Fixed-point math ----------------------------------------------------*/
-#define FIX_SHIFT 8
-#define FIX_SCALE (1 << FIX_SHIFT)
+typedef int32_t  fix;     /* 24.8 fixed point */
+typedef uint32_t angle;   /* 2^32 = one full turn; MUST be unsigned so it wraps */
 
-typedef uint32_t angle;  /* 2^32 = one full turn; MUST be unsigned so it wraps */
+#define FIX(n)  ((fix)((n) * FIX_SCALE))                     /* number  -> fix   */
+#define DEG(d)  ((angle)((d) / 360.0 * 4294967296.0))        /* degrees -> angle */
 
-#define DEG(d) ((angle)((d) / 360.0 * 4294967296.0))  /* degrees -> angle, at compile time */
-#define FIX(n) ((fix)((n) * FIX_SCALE))
-
-typedef int32_t fix;  /* 24.8 fixed point */                               
 static fix fix_mul(fix a, fix b)
 {
     return (int32_t)(((int64_t)a * b) >> FIX_SHIFT);
 }
 
-static fix sin_table[1024];  /* sin over one full turn, in 24.8 fixed point */
-static fix fix_sin(angle a)  /* top 10 bits of the angle index the table */
+static fix sin_table[1024];   /* sin over one full turn, in 24.8 fixed point */
+
+static fix fix_sin(angle a)   /* top 10 bits of the angle index the table */
 {
     return sin_table[a >> 22];
 }
-static fix fix_cos(angle a)  /* sin, a quarter turn (2^30) ahead */
+
+static fix fix_cos(angle a)   /* sin, a quarter turn (2^30) ahead */
 {
     return sin_table[(a + (1u << 30)) >> 22];
 }
 
-/*------3D math --------------------------------------------------------------*/
+/* ---- 3D math ---------------------------------------------------------------- */
 typedef struct { fix x, y, z; } Vec3;
-typedef struct { fix m[3][3]; } Mat3;  /* m[row][col] */
+typedef struct { fix m[3][3]; } Mat3;   /* m[row][col] */
 
-static Mat3 mat_rotation (angle ax, angle ay)
+/* Rotate around Y by ay, then around X by ax. */
+static Mat3 mat_rotation(angle ax, angle ay)
 {
     fix cx = fix_cos(ax), sx = fix_sin(ax);
     fix cy = fix_cos(ay), sy = fix_sin(ay);
     Mat3 r;
-    r.m[0][0] = cy;               r.m[0][1] = 0;       r.m[0][2] = sy;
-    r.m[1][0] = fix_mul(sx, sy);  r.m[1][1] = cx;      r.m[1][2] = -fix_mul(sx, cy);
-    r.m[2][0] = -fix_mul(cx, sy); r.m[2][1] = sx;      r.m[2][2] = fix_mul(cx, cy);
+
+    r.m[0][0] =  cy;               r.m[0][1] = 0;    r.m[0][2] =  sy;
+    r.m[1][0] =  fix_mul(sx, sy);  r.m[1][1] = cx;   r.m[1][2] = -fix_mul(sx, cy);
+    r.m[2][0] = -fix_mul(cx, sy);  r.m[2][1] = sx;   r.m[2][2] =  fix_mul(cx, cy);
     return r;
 }
 
@@ -88,72 +93,106 @@ static fix vec_dot(Vec3 a, Vec3 b)
     return fix_mul(a.x, b.x) + fix_mul(a.y, b.y) + fix_mul(a.z, b.z);
 }
 
-static const Vec3 light_dir = { -148, 148, -148 };  /* light comes from the camera direction */
+static Vec3 vec_add(Vec3 a, Vec3 b)
+{
+    Vec3 r;
+    r.x = a.x + b.x;
+    r.y = a.y + b.y;
+    r.z = a.z + b.z;
+    return r;
+}
 
-/* ---- The cube -------------------------------------------------------------
- * 8 corners in 3D, centered on the origin, and 12 edges joining them.
- * Coordinates are in "world units"; the cube is 2 units on each side. */
+static Vec3 vec_sub(Vec3 a, Vec3 b)
+{
+    Vec3 r;
+    r.x = a.x - b.x;
+    r.y = a.y - b.y;
+    r.z = a.z - b.z;
+    return r;
+}
 
+/* ---- Camera and projection ------------------------------------------------- */
+#define FOCAL  480         /* focal length in pixels: bigger = narrower view */
+#define NEAR   FIX(0.1)    /* nothing closer than this to the camera is drawn */
 
+static Vec3  cam_pos   = { 0, 0, 0 };
+static angle cam_yaw   = 0;   /* turn left/right; increasing turns right */
+static angle cam_pitch = 0;   /* look up/down */
+
+/* Perspective projection: view-space point -> screen pixel.
+ * Multiply before dividing to keep precision. v.z must be >= NEAR. */
+static void project(Vec3 v, int *sx, int *sy)
+{
+    *sx =  v.x * FOCAL / v.z + SCREEN_W / 2;
+    *sy = -v.y * FOCAL / v.z + SCREEN_H / 2;
+}
+
+/* ---- Lighting -------------------------------------------------------------- */
+/* Direction TOWARD the light, length 1: upper-left, slightly toward the viewer. */
+static const Vec3 light_dir = { -148, 148, -148 };
+
+/* ---- The cube ----------------------------------------------------------------
+ * 8 corners, 2 units on each side, centered on its own origin.
+ * 12 triangles, 2 per face, wound clockwise on screen when facing the camera.
+ */
 static const Vec3 cube_verts[8] = {
-    {FIX(-1),FIX(-1),FIX(-1)}, {FIX(1),FIX(-1),FIX(-1)}, {FIX(1), FIX(1),FIX(-1)}, {FIX(-1), FIX(1),FIX(-1)},
-    {FIX(-1),FIX(-1),FIX(1)}, {FIX(1),FIX(-1),FIX(1)}, {FIX(1), FIX(1),FIX(1)}, {FIX(-1),FIX(1),FIX(1)},
+    { FIX(-1), FIX(-1), FIX(-1) }, { FIX( 1), FIX(-1), FIX(-1) },
+    { FIX( 1), FIX( 1), FIX(-1) }, { FIX(-1), FIX( 1), FIX(-1) },
+    { FIX(-1), FIX(-1), FIX( 1) }, { FIX( 1), FIX(-1), FIX( 1) },
+    { FIX( 1), FIX( 1), FIX( 1) }, { FIX(-1), FIX( 1), FIX( 1) },
 };
 
 static const int cube_tris[12][3] = {
-    {0,2,1},{0,3,2},   /* back face  */
-    {4,5,6},{4,6,7},   /* front face */
-    {0,7,3},{0,4,7},   /* left side  */
-    {1,2,6},{1,6,5},   /* right side */
-    {3,6,2},{3,7,6},   /* top        */
-    {0,1,5},{0,5,4},   /* bottom     */
-};  
-
-static const Vec3 cube_normals[12] = {
-    {0, 0, FIX(-1)}, {0, 0, FIX(-1)},   /* back face  */
-    {0, 0, FIX(1)},  {0, 0, FIX(1)},    /* front face */
-    {FIX(-1), 0, 0}, {FIX(-1), 0, 0},   /* left side  */
-    {FIX(1), 0, 0},  {FIX(1), 0, 0},    /* right side */
-    {0, FIX(1), 0},  {0, FIX(1), 0},    /* top        */
-    {0, FIX(-1), 0}, {0, FIX(-1), 0},   /* bottom     */
+    { 0, 2, 1 }, { 0, 3, 2 },   /* back   (z-) */
+    { 4, 5, 6 }, { 4, 6, 7 },   /* front  (z+) */
+    { 0, 7, 3 }, { 0, 4, 7 },   /* left   (x-) */
+    { 1, 2, 6 }, { 1, 6, 5 },   /* right  (x+) */
+    { 3, 6, 2 }, { 3, 7, 6 },   /* top    (y+) */
+    { 0, 1, 5 }, { 0, 5, 4 },   /* bottom (y-) */
 };
 
-static angle angle_x = DEG(22.9);   /* tilt up/down    */
-static angle angle_y = DEG(34.4);   /* spin left/right */
-static int   auto_spin = 1;
+/* One normal per triangle, same order as cube_tris. */
+static const Vec3 cube_normals[12] = {
+    { 0, 0, FIX(-1) }, { 0, 0, FIX(-1) },   /* back   */
+    { 0, 0, FIX( 1) }, { 0, 0, FIX( 1) },   /* front  */
+    { FIX(-1), 0, 0 }, { FIX(-1), 0, 0 },   /* left   */
+    { FIX( 1), 0, 0 }, { FIX( 1), 0, 0 },   /* right  */
+    { 0, FIX( 1), 0 }, { 0, FIX( 1), 0 },   /* top    */
+    { 0, FIX(-1), 0 }, { 0, FIX(-1), 0 },   /* bottom */
+};
+
+static Vec3  cube_pos   = { 0, 0, FIX(5) };
+static angle angle_x    = DEG(22.9);   /* cube tilt */
+static angle angle_y    = DEG(34.4);   /* cube spin */
+static int   auto_spin  = 1;
 static int   a_was_down = 0;
 
-
-/* Perspective projection: 3D point -> screen pixel. Multiply before dividing to keep precision. */
-#define CAMERA_DIST FIX(5)
-#define FOCAL       320
-
-static void project(Vec3 v, int *sx, int *sy)
-{
-    fix z = v.z + CAMERA_DIST;
-
-    *sx = v.x * FOCAL / z + SCREEN_W / 2;
-    *sy = -v.y * FOCAL / z + SCREEN_H / 2;
-}
-
-/* ---- Game hooks ---------------------------------------------------------- */
+/* ---- Game hooks ------------------------------------------------------------ */
 
 void game_init(void)
 {
     build_palette();
     for (int i = 0; i < 1024; i++)
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
-
 }
 
 void game_tick(uint32_t input)
 {
-    const angle speed = DEG(1.72);   /* per tick, while a key is held */
+    const angle turn = DEG(1.72);   /* per tick, while a key is held */
+    const fix   walk = FIX(0.05);   /* per tick, while a key is held */
 
-    if (input & BTN_LEFT)  angle_y -= speed;
-    if (input & BTN_RIGHT) angle_y += speed;
-    if (input & BTN_UP)    angle_x -= speed;
-    if (input & BTN_DOWN)  angle_x += speed;
+    if (input & BTN_LEFT)  cam_yaw -= turn;
+    if (input & BTN_RIGHT) cam_yaw += turn;
+
+    /* Forward is (sin yaw, 0, cos yaw): at yaw 0 the camera looks down +z. */
+    if (input & BTN_UP) {
+        cam_pos.x += fix_mul(fix_sin(cam_yaw), walk);
+        cam_pos.z += fix_mul(fix_cos(cam_yaw), walk);
+    }
+    if (input & BTN_DOWN) {
+        cam_pos.x -= fix_mul(fix_sin(cam_yaw), walk);
+        cam_pos.z -= fix_mul(fix_cos(cam_yaw), walk);
+    }
 
     /* Z toggles auto-spin. Only act on the moment it's PRESSED, not held. */
     int a_down = (input & BTN_A) != 0;
@@ -187,28 +226,43 @@ void game_draw(void)
     gfx_clear(COL_BLACK);
     draw_test_pattern();
 
-	Mat3 rot = mat_rotation(angle_x, angle_y);
+    Mat3 rot  = mat_rotation(angle_x, angle_y);         /* the cube's own spin */
+    Mat3 view = mat_rotation(-cam_pitch, -cam_yaw);     /* undo the camera     */
 
-    /* Transform all 8 corners once, then draw the 12 edges between them. */
+    /* Transform all 8 corners once: model -> world -> view -> screen. */
     int sx[8], sy[8];
-    for (int i = 0; i < 8; i++)
-        project(mat_apply(&rot, cube_verts[i]), &sx[i], &sy[i]);
+    fix vz[8];   /* view-space depth, for the near-plane check */
+
+    for (int i = 0; i < 8; i++) {
+        Vec3 p = mat_apply(&rot, cube_verts[i]);   /* spin the cube     */
+        p = vec_add(p, cube_pos);                  /* place it in world */
+        p = vec_sub(p, cam_pos);                   /* camera to origin  */
+        p = mat_apply(&view, p);                   /* undo camera turn  */
+
+        vz[i] = p.z;
+        if (p.z >= NEAR) {
+            project(p, &sx[i], &sy[i]);
+        } else {
+            sx[i] = 0;   /* unused: triangles using this corner are skipped */
+            sy[i] = 0;
+        }
+    }
 
     for (int t = 0; t < 12; t++) {
         int a = cube_tris[t][0];
         int b = cube_tris[t][1];
         int c = cube_tris[t][2];
 
-		Vec3 n = mat_apply(&rot, cube_normals[t]);
-		fix dp = vec_dot(n, light_dir);
-        if (dp < 0) dp = 0;
-		uint8_t color = COL_GREEN(10 + (int)(dp * 50 / FIX_SCALE));
+        /* Skip triangles with any corner behind the near plane. */
+        if (vz[a] < NEAR || vz[b] < NEAR || vz[c] < NEAR)
+            continue;
 
-        gfx_triangle(
-            sx[a], sy[a],
-            sx[b], sy[b],
-            sx[c], sy[c],
-            color
-        );
+        /* Flat shading: brightness from how directly the face points at the light. */
+        Vec3 n  = mat_apply(&rot, cube_normals[t]);
+        fix  dp = vec_dot(n, light_dir);
+        if (dp < 0) dp = 0;
+        uint8_t color = COL_GREEN(10 + dp * 50 / FIX_SCALE);
+
+        gfx_triangle(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], color);
     }
 }
