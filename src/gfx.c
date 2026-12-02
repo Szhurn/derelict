@@ -10,6 +10,12 @@ void gfx_clear(uint8_t color)
     memset(fb, color, sizeof fb);
 }
 
+static int32_t zbuf[SCREEN_H][SCREEN_W];   /* z-buffer for 3D triangles */
+gfx_clear_depth(void)
+{
+    memset(zbuf, 0x7F, sizeof zbuf);   /* 0x7FFFFFFF = "infinity" */
+}
+
 /* Plot one pixel. Anything off-screen is ignored ("clipped"), so callers
  * never have to worry about writing outside the framebuffer. */
 void gfx_pixel(int x, int y, uint8_t color)

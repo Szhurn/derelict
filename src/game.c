@@ -232,12 +232,15 @@ void game_draw(void)
     /* Transform all 8 corners once: model -> world -> view -> screen. */
     int sx[8], sy[8];
     fix vz[8];   /* view-space depth, for the near-plane check */
+	fix iz[8];   /* 1/z for z-buffering, if we implement it later */
 
     for (int i = 0; i < 8; i++) {
         Vec3 p = mat_apply(&rot, cube_verts[i]);   /* spin the cube     */
         p = vec_add(p, cube_pos);                  /* place it in world */
         p = vec_sub(p, cam_pos);                   /* camera to origin  */
         p = mat_apply(&view, p);                   /* undo camera turn  */
+
+		iz[i] = (1 << 24) / p.z;   /* for z-buffering, if we implement it later */
 
         vz[i] = p.z;
         if (p.z >= NEAR) {
