@@ -3,14 +3,17 @@
  *
  * This is the only file that knows SDL exists. It plays the role of the
  * physical hardware: it opens a window, reads the keyboard and gamepad,
- * keeps time, and copies our 320x200 framebuffer to the screen.
+ * keeps time, and copies 640x400 framebuffer to the screen.
  *
- * You don't need to change this file for the first exercises, but read it:
- * the main loop at the bottom is the heartbeat of every game.
  */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "console.h"
+#include <string.h>
+
+#ifdef _MSC_VER
+void resolve_palette_asm(const uint8_t* src, uint32_t* dst, const uint32_t* pal, size_t count);
+#endif
 
 uint8_t  fb[SCREEN_H][SCREEN_W];
 uint32_t palette[256];
@@ -44,7 +47,7 @@ static uint32_t read_input(void)
 }
 
 /* Palette lookup: turn each 1-byte pixel into a 4-byte real color.
- * This loop runs 64,000 times per frame -- a future candidate for assembly. */
+ * This loop runs 256,000 times per frame -- a future candidate for assembly. */
 static void resolve_palette(void)
 {
     for (int y = 0; y < SCREEN_H; y++)
@@ -63,7 +66,7 @@ int main(int argc, char **argv)
 
     SDL_Window   *window;
     SDL_Renderer *renderer;
-    /* 1280x800 = 320x200 scaled 4x, which is exactly the Steam Deck screen. */
+    /* 2x(1280x800) = 540x400 scaled 4x, which is exactly the Steam Deck screen. */
     if (!SDL_CreateWindowAndRenderer("DERELICT", SCREEN_W * 2, SCREEN_H * 2,
                                      SDL_WINDOW_RESIZABLE, &window, &renderer)) {
         SDL_Log("Window creation failed: %s", SDL_GetError());
@@ -124,7 +127,20 @@ int main(int argc, char **argv)
         }
 
         game_draw();
+#ifdef _MSC_VER
+        resolve_palette_asm(&fb[0][0], &rgb_frame[0][0], palette, SCREEN_W * SCREEN_H);
+#ifndef NDEBUG
+        /* Debug builds: verify the assembly against the C version every frame. */
+        static uint32_t check[SCREEN_H][SCREEN_W];
+        memcpy(check, rgb_frame, sizeof check);
         resolve_palette();
+        if (memcmp(check, rgb_frame, sizeof check) != 0) {
+                    SDL_Log("resolve_palette_asm MISMATCH");
+        }
+#endif
+#else
+        resolve_palette();
+#endif
 
         SDL_UpdateTexture(screen, NULL, rgb_frame, SCREEN_W * sizeof(uint32_t));
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);

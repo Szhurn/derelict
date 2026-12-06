@@ -22,12 +22,14 @@ FetchContent_MakeAvailable(SDL3)
 
 add_executable(derelict
     src/main.c      # platform layer: window, input, timing, presenting the frame
-    src/gfx.c       # drawing primitives: pixels, lines (YOU write draw_line)
-    src/game.c      # the game itself (YOU write the 3D math)
+    src/gfx.c       # drawing primitives: pixels, lines 
+    src/game.c      
 )
 
 if(MSVC)
+    enable_language(ASM_MASM)
     target_compile_options(derelict PRIVATE /W4)
+    target_sources(derelict PRIVATE src/palette_x64.asm)
 else()
     target_compile_options(derelict PRIVATE -Wall -Wextra)
     target_link_libraries(derelict PRIVATE m)
