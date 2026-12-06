@@ -162,6 +162,7 @@ static const Vec3 cube_normals[12] = {
 };
 
 static Vec3  cube_pos   = { 0, 0, FIX(5) };
+static Vec3 cube2_pos   = { FIX(1.5), FIX(0.5), FIX(7) };
 static angle angle_x    = DEG(22.9);   /* cube tilt */
 static angle angle_y    = DEG(34.4);   /* cube spin */
 static int   auto_spin  = 1;
@@ -221,31 +222,25 @@ static void draw_test_pattern(void)
         }
 }
 
-void game_draw(void)
-{
-    gfx_clear(COL_BLACK);
-    draw_test_pattern();
-
-    Mat3 rot  = mat_rotation(angle_x, angle_y);         /* the cube's own spin */
-    Mat3 view = mat_rotation(-cam_pitch, -cam_yaw);     /* undo the camera     */
-
+static void draw_cube(Vec3 pos, const Mat3* rot, const Mat3* view) {
     /* Transform all 8 corners once: model -> world -> view -> screen. */
     int sx[8], sy[8];
     fix vz[8];   /* view-space depth, for the near-plane check */
-	fix iz[8];   /* 1/z for z-buffering, if we implement it later */
+    fix iz[8];   /* 1/z for z-buffering */
 
     for (int i = 0; i < 8; i++) {
-        Vec3 p = mat_apply(&rot, cube_verts[i]);   /* spin the cube     */
-        p = vec_add(p, cube_pos);                  /* place it in world */
+        Vec3 p = mat_apply(rot, cube_verts[i]);   /* spin the cube     */
+        p = vec_add(p, pos);                  /* place it in world */
         p = vec_sub(p, cam_pos);                   /* camera to origin  */
-        p = mat_apply(&view, p);                   /* undo camera turn  */
+        p = mat_apply(view, p);                   /* undo camera turn  */
 
-		iz[i] = (1 << 24) / p.z;   /* for z-buffering, if we implement it later */
 
         vz[i] = p.z;
         if (p.z >= NEAR) {
             project(p, &sx[i], &sy[i]);
-        } else {
+            iz[i] = (1 << 24) / p.z;
+        }
+        else {
             sx[i] = 0;   /* unused: triangles using this corner are skipped */
             sy[i] = 0;
         }
@@ -261,11 +256,24 @@ void game_draw(void)
             continue;
 
         /* Flat shading: brightness from how directly the face points at the light. */
-        Vec3 n  = mat_apply(&rot, cube_normals[t]);
+        Vec3 n = mat_apply(rot, cube_normals[t]);
         fix  dp = vec_dot(n, light_dir);
         if (dp < 0) dp = 0;
         uint8_t color = COL_GREEN(10 + dp * 50 / FIX_SCALE);
 
-        gfx_triangle(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], color);
+        gfx_triangle(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], iz[a], iz[b], iz[c], color);
     }
+}
+
+void game_draw(void)
+{
+    gfx_clear(COL_BLACK);
+    gfx_clear_depth();
+    draw_test_pattern();
+
+    Mat3 rot  = mat_rotation(angle_x, angle_y);         /* the cube's own spin */
+    Mat3 view = mat_rotation(-cam_pitch, -cam_yaw);     /* undo the camera     */
+
+    draw_cube(cube_pos, &rot, &view);
+    draw_cube(cube2_pos, &rot, &view);
 }

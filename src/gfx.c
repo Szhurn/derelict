@@ -11,9 +11,9 @@ void gfx_clear(uint8_t color)
 }
 
 static int32_t zbuf[SCREEN_H][SCREEN_W];   /* z-buffer for 3D triangles */
-gfx_clear_depth(void)
+void gfx_clear_depth(void)
 {
-    memset(zbuf, 0x7F, sizeof zbuf);   /* 0x7FFFFFFF = "infinity" */
+    memset(zbuf, 0, sizeof zbuf);   
 }
 
 /* Plot one pixel. Anything off-screen is ignored ("clipped"), so callers
@@ -62,10 +62,10 @@ static int edge(int ax, int ay, int bx, int by, int px, int py)
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
  * back face (or has zero area) and is skipped -- that's back-face culling. */
-void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint8_t color)
+void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t color)
 {
-    if (edge(x0, y0, x1, y1, x2, y2) <= 0)
-        return;
+    int area = edge(x0, y0, x1, y1, x2, y2);
+    if (area <= 0) return;
 
     /* Bounding box, clamped to the screen. */
     int minx = min3(x0, x1, x2);
@@ -93,8 +93,16 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint8_t color)
 
         for (int x = minx; x <= maxx; x++) {
             /* Inside if none are negative: OR-ing sets the sign bit if any is. */
-            if ((w0 | w1 | w2) >= 0)
-                fb[y][x] = color;
+            if ((w0 | w1 | w2) >= 0) {
+                int64_t sum = (int64_t)w1 * iz0
+                            + (int64_t)w2 * iz1
+                            + (int64_t)w0 * iz2;
+                int32_t z = (int32_t)(sum / area);
+                if (z > zbuf[y][x]) {
+                    zbuf[y][x] = z;
+                    fb[y][x]   = color;
+                }
+            }
 
             w0 += w0_dx;   /* one pixel right */
             w1 += w1_dx;
