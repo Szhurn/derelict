@@ -2,6 +2,7 @@
  * game.c -- the game: currently a fixed-point 3D test scene.
  */
 #include <math.h>
+#include <stdbool.h>
 #include "console.h"
 
 /* ---- Palette ----------------------------------------------------------------
@@ -114,7 +115,9 @@ static Vec3 vec_sub(Vec3 a, Vec3 b)
     return r;
 }
 
+
 /* ---- Meshes ---------------------------------------------------------------- */
+#define MAX_MESH_VERTS 256
 
 typedef struct {
     const Vec3* verts; int vert_count;
@@ -213,11 +216,72 @@ static Vec3 cube_normals[12];
 static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals };
 
 static Vec3  cube_pos   = { 0, 0, FIX(5) };
-static Vec3 cube2_pos   = { FIX(1.5), FIX(0.5), FIX(7) };
+static Vec3  cube2_pos   = { FIX(1.5), FIX(0.5), FIX(7) };
 static angle angle_x    = DEG(22.9);   /* cube tilt */
 static angle angle_y    = DEG(34.4);   /* cube spin */
 static int   auto_spin  = 1;
 static int   a_was_down = 0;
+
+/* ---- Room ----------------------------------------------------------------*/
+static const Vec3 room_verts[8] = {
+    { FIX(-4), FIX(-1.2), FIX(-2) }, { FIX( 4), FIX(-1.2), FIX(-2) },
+    { FIX( 4), FIX(1.2), FIX(-2) }, { FIX(-4), FIX(1.2), FIX(-2) },
+    { FIX(-4), FIX(-1.2), FIX(2) }, { FIX(4), FIX(-1.2), FIX(2) },
+    { FIX( 4), FIX(1.2), FIX(2) }, { FIX(-4), FIX(1.2), FIX(2) },
+};
+
+static const int room_tris[12][3] = {
+    { 0, 1, 2 }, { 0, 2, 3 },   /* back   (z-) */
+    { 4, 6, 5 }, { 4, 7, 6 },   /* front  (z+) */
+    { 0, 3, 7 }, { 0, 7, 4 },   /* left   (x-) */
+    { 1, 6, 2 }, { 1, 5, 6 },   /* right  (x+) */
+    { 3, 2, 6 }, { 3, 6, 7 },   /* top    (y+) */
+    { 0, 5, 1 }, { 0, 4, 5 },   /* bottom (y-) */
+};
+
+static Vec3 room_normals[12];
+static Mesh room_mesh = { room_verts, 8, room_tris, 12, room_normals };
+
+
+/* Clip a view-space triangle against z = NEAR.
+ * Writes 0, 3 or 4 points to out[], in order. Returns how many. */
+static int clip_near(const Vec3 in[3], Vec3 out[4]) {
+
+    int count = 0;
+
+    for (int i = 0; i < 3; i++) {
+        Vec3 cur = in[i];
+        Vec3 next = in[(i + 1) % 3];
+
+        bool cur_in = cur.z >= NEAR;
+        bool next_in = next.z >= NEAR;
+
+        if (cur_in) {
+            out[count++] = cur;
+        }
+
+        if (cur_in != next_in) {
+            Vec3 pin = cur_in ? cur : next;   /* the corner in front  */
+            Vec3 pout = cur_in ? next : cur;    /* the corner behind    */
+            int32_t dz = pin.z - pout.z;
+            int32_t t_num = pin.z - NEAR;
+
+            Vec3 intersection;
+
+            intersection.x = pin.x +
+                (int32_t)(((int64_t)(pout.x - pin.x) * t_num) / dz);
+
+            intersection.y = pin.y +
+                (int32_t)(((int64_t)(pout.y - pin.y) * t_num) / dz);
+
+            intersection.z = NEAR;
+
+            out[count++] = intersection;
+        }
+    }
+
+    return count;
+}
 
 /* ---- Game hooks ------------------------------------------------------------ */
 
@@ -228,6 +292,7 @@ void game_init(void)
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
     }
     mesh_build_normals(&cube_mesh);
+    mesh_build_normals(&room_mesh);
 }
 
 void game_tick(uint32_t input)
@@ -276,38 +341,17 @@ static void draw_test_pattern(void)
 }
 
 static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view) {
-#define MAX_MESH_VERTS 256
-    /* Transform all 8 corners once: model -> world -> view -> screen. */
-    int sx[8], sy[8];
-    fix vz[8];   /* view-space depth, for the near-plane check */
-    fix iz[8];   /* 1/z for z-buffering */
+    
+    Vec3 vv[MAX_MESH_VERTS];
 
     for (int i = 0; i < m->vert_count; i++) {
         Vec3 p = mat_apply(rot, m->verts[i]);   /* spin the cube     */
         p = vec_add(p, pos);                  /* place it in world */
         p = vec_sub(p, cam_pos);                   /* camera to origin  */
-        p = mat_apply(view, p);                   /* undo camera turn  */
-
-
-        vz[i] = p.z;
-        if (p.z >= NEAR) {
-            project(p, &sx[i], &sy[i]);
-            iz[i] = (1 << 24) / p.z;
-        }
-        else {
-            sx[i] = 0;   /* unused: triangles using this corner are skipped */
-            sy[i] = 0;
-        }
+        vv[i] = mat_apply(view, p);                   /* undo camera turn  */
     }
 
     for (int t = 0; t < m->tri_count; t++) {
-        int a = m->tris[t][0];
-        int b = m->tris[t][1];
-        int c = m->tris[t][2];
-
-        /* Skip triangles with any corner behind the near plane. */
-        if (vz[a] < NEAR || vz[b] < NEAR || vz[c] < NEAR)
-            continue;
 
         /* Flat shading: brightness from how directly the face points at the light. */
         Vec3 n = mat_apply(rot, m->normals[t]);
@@ -315,7 +359,23 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
         if (dp < 0) dp = 0;
         uint8_t color = COL_GREEN(10 + dp * 50 / FIX_SCALE);
 
-        gfx_triangle(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], iz[a], iz[b], iz[c], color);
+        Vec3 in[3] = { vv[m->tris[t][0]], vv[m->tris[t][1]], vv[m->tris[t][2]] };
+        Vec3 out[4];
+        int  count = clip_near(in, out);
+        if (count == 0) continue;
+
+        int sx[4], sy[4], iz[4];
+
+        for (int k = 0; k < count; k++) {
+            project(out[k], &sx[k], &sy[k]);
+            iz[k] = (1 << 24) / out[k].z;
+        }
+
+        gfx_triangle(sx[0], sy[0], sx[1], sy[1], sx[2], sy[2],
+            iz[0], iz[1], iz[2], color);
+        if (count == 4)
+            gfx_triangle(sx[0], sy[0], sx[2], sy[2], sx[3], sy[3],
+                iz[0], iz[2], iz[3], color);
     }
 }
 
@@ -327,7 +387,10 @@ void game_draw(void)
 
     Mat3 rot  = mat_rotation(angle_x, angle_y);         /* the cube's own spin */
     Mat3 view = mat_rotation(-cam_pitch, -cam_yaw);     /* undo the camera     */
+    Mat3 still = mat_rotation(0, 0);
 
     draw_mesh(&cube_mesh, cube_pos, &rot, &view);
     draw_mesh(&cube_mesh, cube2_pos, &rot, &view);
+
+    draw_mesh(&room_mesh, (Vec3) { 0, 0, 0 }, & still, & view);
 }
