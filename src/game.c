@@ -45,6 +45,7 @@ typedef uint32_t angle;   /* 2^32 = one full turn; MUST be unsigned so it wraps 
 #define FIX(n)  ((fix)((n) * FIX_SCALE))                     /* number  -> fix   */
 #define DEG(d)  ((angle)((d) / 360.0 * 4294967296.0))        /* degrees -> angle */
 
+
 static fix fix_mul(fix a, fix b)
 {
     return (int32_t)(((int64_t)a * b) >> FIX_SHIFT);
@@ -65,6 +66,8 @@ static fix fix_cos(angle a)   /* sin, a quarter turn (2^30) ahead */
 /* ---- 3D math ---------------------------------------------------------------- */
 typedef struct { fix x, y, z; } Vec3;
 typedef struct { fix m[3][3]; } Mat3;   /* m[row][col] */
+
+
 
 /* Rotate around Y by ay, then around X by ax. */
 static Mat3 mat_rotation(angle ax, angle ay)
@@ -111,6 +114,59 @@ static Vec3 vec_sub(Vec3 a, Vec3 b)
     return r;
 }
 
+/* ---- Meshes ---------------------------------------------------------------- */
+
+typedef struct {
+    const Vec3* verts; int vert_count;
+    const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
+    Vec3* normals;
+} Mesh;
+
+Vec3 vec_cross(Vec3 a, Vec3 b) {
+    Vec3 result;
+
+    result.x = fix_mul(a.y, b.z) - fix_mul(a.z, b.y);
+    result.y = fix_mul(a.z, b.x) - fix_mul(a.x, b.z);
+    result.z = fix_mul(a.x, b.y) - fix_mul(a.y, b.x);
+
+    return result;
+}
+
+static void mesh_build_normals(Mesh* m) {
+    for (int t = 0; t < m->tri_count; t++) {
+        int ia = m->tris[t][0];
+        int ib = m->tris[t][1];
+        int ic = m->tris[t][2];
+
+        Vec3 a = m->verts[ia];
+        Vec3 b = m->verts[ib];
+        Vec3 c = m->verts[ic];
+
+        Vec3 u = vec_sub(b, a);
+        Vec3 v = vec_sub(c, a);
+
+        int64_t nx = (int64_t)u.y * v.z - (int64_t)u.z * v.y;
+        int64_t ny = (int64_t)u.z * v.x - (int64_t)u.x * v.z;
+        int64_t nz = (int64_t)u.x * v.y - (int64_t)u.y * v.x;
+
+        float fx = (float)nx, fy = (float)ny, fz = (float)nz;
+        float length = sqrtf(fx * fx + fy * fy + fz * fz);
+
+        if (length > 0.000001f) {
+            m->normals[t].x = (fix)lroundf(nx / length * FIX_SCALE);
+            m->normals[t].y = (fix)lroundf(ny / length * FIX_SCALE);
+            m->normals[t].z = (fix)lroundf(nz / length * FIX_SCALE);
+        }
+        else {
+            m->normals[t].x = 0;
+            m->normals[t].y = 0;
+            m->normals[t].z = 0;
+
+        }
+
+    }
+}
+
 /* ---- Camera and projection ------------------------------------------------- */
 #define FOCAL  480         /* focal length in pixels: bigger = narrower view */
 #define NEAR   FIX(0.1)    /* nothing closer than this to the camera is drawn */
@@ -152,14 +208,9 @@ static const int cube_tris[12][3] = {
 };
 
 /* One normal per triangle, same order as cube_tris. */
-static const Vec3 cube_normals[12] = {
-    { 0, 0, FIX(-1) }, { 0, 0, FIX(-1) },   /* back   */
-    { 0, 0, FIX( 1) }, { 0, 0, FIX( 1) },   /* front  */
-    { FIX(-1), 0, 0 }, { FIX(-1), 0, 0 },   /* left   */
-    { FIX( 1), 0, 0 }, { FIX( 1), 0, 0 },   /* right  */
-    { 0, FIX( 1), 0 }, { 0, FIX( 1), 0 },   /* top    */
-    { 0, FIX(-1), 0 }, { 0, FIX(-1), 0 },   /* bottom */
-};
+static Vec3 cube_normals[12];
+
+static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals };
 
 static Vec3  cube_pos   = { 0, 0, FIX(5) };
 static Vec3 cube2_pos   = { FIX(1.5), FIX(0.5), FIX(7) };
@@ -173,8 +224,10 @@ static int   a_was_down = 0;
 void game_init(void)
 {
     build_palette();
-    for (int i = 0; i < 1024; i++)
+    for (int i = 0; i < 1024; i++) {
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
+    }
+    mesh_build_normals(&cube_mesh);
 }
 
 void game_tick(uint32_t input)
@@ -222,14 +275,15 @@ static void draw_test_pattern(void)
         }
 }
 
-static void draw_cube(Vec3 pos, const Mat3* rot, const Mat3* view) {
+static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view) {
+#define MAX_MESH_VERTS 256
     /* Transform all 8 corners once: model -> world -> view -> screen. */
     int sx[8], sy[8];
     fix vz[8];   /* view-space depth, for the near-plane check */
     fix iz[8];   /* 1/z for z-buffering */
 
-    for (int i = 0; i < 8; i++) {
-        Vec3 p = mat_apply(rot, cube_verts[i]);   /* spin the cube     */
+    for (int i = 0; i < m->vert_count; i++) {
+        Vec3 p = mat_apply(rot, m->verts[i]);   /* spin the cube     */
         p = vec_add(p, pos);                  /* place it in world */
         p = vec_sub(p, cam_pos);                   /* camera to origin  */
         p = mat_apply(view, p);                   /* undo camera turn  */
@@ -246,17 +300,17 @@ static void draw_cube(Vec3 pos, const Mat3* rot, const Mat3* view) {
         }
     }
 
-    for (int t = 0; t < 12; t++) {
-        int a = cube_tris[t][0];
-        int b = cube_tris[t][1];
-        int c = cube_tris[t][2];
+    for (int t = 0; t < m->tri_count; t++) {
+        int a = m->tris[t][0];
+        int b = m->tris[t][1];
+        int c = m->tris[t][2];
 
         /* Skip triangles with any corner behind the near plane. */
         if (vz[a] < NEAR || vz[b] < NEAR || vz[c] < NEAR)
             continue;
 
         /* Flat shading: brightness from how directly the face points at the light. */
-        Vec3 n = mat_apply(rot, cube_normals[t]);
+        Vec3 n = mat_apply(rot, m->normals[t]);
         fix  dp = vec_dot(n, light_dir);
         if (dp < 0) dp = 0;
         uint8_t color = COL_GREEN(10 + dp * 50 / FIX_SCALE);
@@ -274,6 +328,6 @@ void game_draw(void)
     Mat3 rot  = mat_rotation(angle_x, angle_y);         /* the cube's own spin */
     Mat3 view = mat_rotation(-cam_pitch, -cam_yaw);     /* undo the camera     */
 
-    draw_cube(cube_pos, &rot, &view);
-    draw_cube(cube2_pos, &rot, &view);
+    draw_mesh(&cube_mesh, cube_pos, &rot, &view);
+    draw_mesh(&cube_mesh, cube2_pos, &rot, &view);
 }
