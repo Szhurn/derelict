@@ -55,7 +55,8 @@ static void resolve_palette(void)
             rgb_frame[y][x] = palette[fb[y][x]];
 }
 
-int main(int argc, char **argv)
+
+int main(int argc, char** argv)
 {
     (void)argc; (void)argv;
 
@@ -64,11 +65,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    SDL_Window   *window;
-    SDL_Renderer *renderer;
+    SDL_Window* window;
+    SDL_Renderer* renderer;
     /* 2x(1280x800) = 540x400 scaled 4x, which is exactly the Steam Deck screen. */
     if (!SDL_CreateWindowAndRenderer("DERELICT", SCREEN_W * 2, SCREEN_H * 2,
-                                     SDL_WINDOW_RESIZABLE, &window, &renderer)) {
+        SDL_WINDOW_RESIZABLE, &window, &renderer)) {
         SDL_Log("Window creation failed: %s", SDL_GetError());
         return 1;
     }
@@ -77,11 +78,11 @@ int main(int argc, char **argv)
     /* Whatever size the window is, show our 320x200 image at the largest
      * whole-number scale that fits, with black borders. Pixels stay crisp. */
     SDL_SetRenderLogicalPresentation(renderer, SCREEN_W, SCREEN_H,
-                                     SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+        SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
 
-    SDL_Texture *screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888,
-                                            SDL_TEXTUREACCESS_STREAMING,
-                                            SCREEN_W, SCREEN_H);
+    SDL_Texture* screen = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888,
+        SDL_TEXTUREACCESS_STREAMING,
+        SCREEN_W, SCREEN_H);
     SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
 
     game_init();
@@ -94,6 +95,14 @@ int main(int argc, char **argv)
     Uint64 previous = SDL_GetTicksNS();
     Uint64 lag = 0;
     bool running = true;
+    //vars
+    const Uint64 frequency = SDL_GetPerformanceFrequency();
+    const Uint64 report_interval = 1000000000ull;
+    Uint64 last_report = SDL_GetTicksNS();
+    Uint64 draw_ticks = 0;
+    int frames = 0;
+    //vars
+
 
     while (running) {
         SDL_Event e;
@@ -126,7 +135,40 @@ int main(int argc, char **argv)
             lag -= tick_ns;
         }
 
+        Uint64 t0 = SDL_GetPerformanceCounter();
         game_draw();
+
+        Uint64 t1 = SDL_GetPerformanceCounter();
+        draw_ticks += t1 - t0;
+        frames++;
+
+        if (now - last_report >= report_interval) {
+
+            // Calculate average drawing time in milliseconds
+            double avg_ms =
+                ((double)draw_ticks / frames) / frequency * 1000.0;
+
+            // Build window title
+            char title[128];
+
+            SDL_snprintf(
+                title,
+                sizeof(title),
+                "DERELICT - draw %.2f ms",
+                avg_ms
+            );
+
+            // Update window title
+            SDL_SetWindowTitle(window, title);
+
+            // Reset measurements
+            draw_ticks = 0;
+            frames = 0;
+
+            // Remember when we reported
+            last_report = now;
+        }
+
 #ifdef _MSC_VER
         resolve_palette_asm(&fb[0][0], &rgb_frame[0][0], palette, SCREEN_W * SCREEN_H);
 #ifndef NDEBUG

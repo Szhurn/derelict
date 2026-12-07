@@ -88,18 +88,26 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
     int w1_row = edge(x1, y1, x2, y2, minx, miny);
     int w2_row = edge(x2, y2, x0, y0, minx, miny);
 
+    int64_t z_row = ((((int64_t)w1_row * iz0
+                     + (int64_t)w2_row * iz1
+                     + (int64_t)w0_row * iz2) * 256) / area);
+
+    int64_t z_dx = ((((int64_t)w1_dx * iz0
+                    + (int64_t)w2_dx * iz1
+                    + (int64_t)w0_dx * iz2) * 256) / area);
+
+    int64_t z_dy = ((((int64_t)w1_dy * iz0
+                    + (int64_t)w2_dy * iz1
+                    + (int64_t)w0_dy * iz2) * 256) / area);
+
     for (int y = miny; y <= maxy; y++) {
         int w0 = w0_row, w1 = w1_row, w2 = w2_row;
+        int64_t z = z_row;
 
         for (int x = minx; x <= maxx; x++) {
-            /* Inside if none are negative: OR-ing sets the sign bit if any is. */
             if ((w0 | w1 | w2) >= 0) {
-                int64_t sum = (int64_t)w1 * iz0
-                            + (int64_t)w2 * iz1
-                            + (int64_t)w0 * iz2;
-                int32_t z = (int32_t)(sum / area);
                 if (z > zbuf[y][x]) {
-                    zbuf[y][x] = z;
+                    zbuf[y][x] = (int32_t)z;
                     fb[y][x]   = color;
                 }
             }
@@ -107,10 +115,12 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
             w0 += w0_dx;   /* one pixel right */
             w1 += w1_dx;
             w2 += w2_dx;
+            z  += z_dx;
         }
 
         w0_row += w0_dy;   /* one row down */
         w1_row += w1_dy;
         w2_row += w2_dy;
+        z_row += z_dy;
     }
 }
