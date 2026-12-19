@@ -178,6 +178,8 @@ static Vec3  cam_pos   = { 0, 0, 0 };
 static angle cam_yaw   = 0;   /* turn left/right; increasing turns right */
 static angle cam_pitch = 0;   /* look up/down */
 
+#define MOUSE_SENS DEG(0.1)
+
 /* Perspective projection: view-space point -> screen pixel.
  * Multiply before dividing to keep precision. v.z must be >= NEAR. */
 static void project(Vec3 v, int *sx, int *sy)
@@ -295,26 +297,39 @@ void game_init(void)
     mesh_build_normals(&room_mesh);
 }
 
-void game_tick(uint32_t input)
+void game_tick(const Input *in)
 {
-    const angle turn = DEG(1.72);   /* per tick, while a key is held */
     const fix   walk = FIX(0.05);   /* per tick, while a key is held */
 
-    if (input & BTN_LEFT)  cam_yaw -= turn;
-    if (input & BTN_RIGHT) cam_yaw += turn;
+    cam_yaw += (angle)((int64_t)in->look_dx * MOUSE_SENS);
+
+    int64_t p = (int32_t)cam_pitch;
+    p += (int64_t)in->look_dy * MOUSE_SENS;
+    if (p > (int64_t)DEG(89)) p = (int64_t)DEG(89);
+    if (p < -(int64_t)DEG(89)) p = -(int64_t)DEG(89);
+    cam_pitch = (angle)p;
+
+    if (in->buttons & BTN_STRAFE_L) {
+        cam_pos.x -= fix_mul(fix_cos(cam_yaw), walk);
+        cam_pos.z += fix_mul(fix_sin(cam_yaw), walk);
+    }
+    if (in->buttons & BTN_STRAFE_R) {
+        cam_pos.x += fix_mul(fix_cos(cam_yaw), walk);
+        cam_pos.z -= fix_mul(fix_sin(cam_yaw), walk);
+    }
 
     /* Forward is (sin yaw, 0, cos yaw): at yaw 0 the camera looks down +z. */
-    if (input & BTN_UP) {
+    if (in->buttons & BTN_FORWARD) {
         cam_pos.x += fix_mul(fix_sin(cam_yaw), walk);
         cam_pos.z += fix_mul(fix_cos(cam_yaw), walk);
     }
-    if (input & BTN_DOWN) {
+    if (in->buttons & BTN_BACK) {
         cam_pos.x -= fix_mul(fix_sin(cam_yaw), walk);
         cam_pos.z -= fix_mul(fix_cos(cam_yaw), walk);
     }
 
     /* Z toggles auto-spin. Only act on the moment it's PRESSED, not held. */
-    int a_down = (input & BTN_A) != 0;
+    int a_down = (in->buttons & BTN_A) != 0;
     if (a_down && !a_was_down) auto_spin = !auto_spin;
     a_was_down = a_down;
 

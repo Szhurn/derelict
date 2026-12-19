@@ -28,18 +28,18 @@ static uint32_t read_input(void)
     const bool *key = SDL_GetKeyboardState(NULL);
     uint32_t in = 0;
 
-    if (key[SDL_SCANCODE_UP]    || key[SDL_SCANCODE_W]) in |= BTN_UP;
-    if (key[SDL_SCANCODE_DOWN]  || key[SDL_SCANCODE_S]) in |= BTN_DOWN;
-    if (key[SDL_SCANCODE_LEFT]  || key[SDL_SCANCODE_A]) in |= BTN_LEFT;
-    if (key[SDL_SCANCODE_RIGHT] || key[SDL_SCANCODE_D]) in |= BTN_RIGHT;
+    if (key[SDL_SCANCODE_UP]    || key[SDL_SCANCODE_W]) in |= BTN_FORWARD;
+    if (key[SDL_SCANCODE_DOWN]  || key[SDL_SCANCODE_S]) in |= BTN_BACK;
+    if (key[SDL_SCANCODE_LEFT]  || key[SDL_SCANCODE_A]) in |= BTN_STRAFE_L;
+    if (key[SDL_SCANCODE_RIGHT] || key[SDL_SCANCODE_D]) in |= BTN_STRAFE_R;
     if (key[SDL_SCANCODE_Z]) in |= BTN_A;
     if (key[SDL_SCANCODE_X]) in |= BTN_B;
 
     if (gamepad) {
-        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP))    in |= BTN_UP;
-        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))  in |= BTN_DOWN;
-        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))  in |= BTN_LEFT;
-        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) in |= BTN_RIGHT;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_UP))    in |= BTN_FORWARD;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN))  in |= BTN_BACK;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT))  in |= BTN_STRAFE_L;
+        if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) in |= BTN_STRAFE_R;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH))      in |= BTN_A;
         if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST))       in |= BTN_B;
     }
@@ -85,6 +85,8 @@ int main(int argc, char** argv)
         SCREEN_W, SCREEN_H);
     SDL_SetTextureScaleMode(screen, SDL_SCALEMODE_NEAREST);
 
+    SDL_SetWindowRelativeMouseMode(window, true);
+
     game_init();
 
     /* ---- The main loop ----
@@ -102,14 +104,15 @@ int main(int argc, char** argv)
     Uint64 draw_ticks = 0;
     int frames = 0;
     //vars
-
+    float mouse_dx = 0, mouse_dy = 0;
 
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) running = false;
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) SDL_SetWindowRelativeMouseMode(window, true);
             if (e.type == SDL_EVENT_KEY_DOWN) {
-                if (e.key.key == SDLK_ESCAPE) running = false;
+                if (e.key.key == SDLK_ESCAPE) SDL_SetWindowRelativeMouseMode(window, false);
                 if (e.key.key == SDLK_F11) {
                     bool fs = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
                     SDL_SetWindowFullscreen(window, !fs);
@@ -122,6 +125,10 @@ int main(int argc, char** argv)
                 SDL_CloseGamepad(gamepad);
                 gamepad = NULL;
             }
+            if (e.type == SDL_EVENT_MOUSE_MOTION) {
+                mouse_dx += e.motion.xrel;
+                mouse_dy += e.motion.yrel;
+            }
         }
 
         Uint64 now = SDL_GetTicksNS();
@@ -129,9 +136,11 @@ int main(int argc, char** argv)
         previous = now;
         if (lag > tick_ns * 10) lag = tick_ns * 10;   /* don't spiral after a stall */
 
-        uint32_t input = read_input();
+        Input in = { read_input(), (int)mouse_dx, (int)mouse_dy };
+        mouse_dx = mouse_dy = 0;
         while (lag >= tick_ns) {
-            game_tick(input);
+            game_tick(&in);
+            in.look_dx = in.look_dy = 0;   /* movement already used this frame */
             lag -= tick_ns;
         }
 

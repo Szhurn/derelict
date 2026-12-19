@@ -28,13 +28,18 @@ extern uint32_t palette[256];
 
 /* Buttons, packed into one integer. Test with: if (input & BTN_LEFT) ... */
 enum {
-    BTN_UP    = 1 << 0,
-    BTN_DOWN  = 1 << 1,
-    BTN_LEFT  = 1 << 2,
-    BTN_RIGHT = 1 << 3,
+    BTN_FORWARD    = 1 << 0, //W
+    BTN_BACK      = 1 << 1, //S
+    BTN_STRAFE_L  = 1 << 2, //A
+    BTN_STRAFE_R  = 1 << 3, //D
     BTN_A     = 1 << 4,   /* Z key / gamepad south button */
     BTN_B     = 1 << 5,   /* X key / gamepad east button  */
 };
+
+typedef struct {
+    uint32_t buttons;
+    int      look_dx, look_dy;
+} Input;
 
 /* ---- gfx.c ---- */
 void gfx_clear(uint8_t color);
@@ -45,7 +50,7 @@ void gfx_clear_depth(void);
 
 /* ---- game.c ---- the platform layer calls these */
 void game_init(void);
-void game_tick(uint32_t input);   /* called exactly 60 times per second */
+void game_tick(const Input *in);   /* called exactly 60 times per second */
 void game_draw(void);             /* called once per displayed frame    */
 
 #endif
