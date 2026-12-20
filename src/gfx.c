@@ -75,7 +75,7 @@ static int edge(int ax, int ay, int bx, int by, int px, int py)
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
  * back face (or has zero area) and is skipped -- that's back-face culling. */
-void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t base, int intensity)
+void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t base, int i0, int i1, int i2)
 {
     int area = edge(x0, y0, x1, y1, x2, y2);
     if (area <= 0) return;
@@ -101,6 +101,7 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
     int w1_row = edge(x1, y1, x2, y2, minx, miny);
     int w2_row = edge(x2, y2, x0, y0, minx, miny);
 
+    /*depth*/
     int64_t z_row = ((((int64_t)w1_row * iz0
                      + (int64_t)w2_row * iz1
                      + (int64_t)w0_row * iz2) * 256) / area);
@@ -113,9 +114,24 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
                     + (int64_t)w2_dy * iz1
                     + (int64_t)w0_dy * iz2) * 256) / area);
 
+    /*brightness*/
+    int64_t i_row = (((int64_t)w1_row * i0
+                    + (int64_t)w2_row * i1
+                    + (int64_t)w0_row * i2) * 256) / area;
+
+    int64_t i_dx =  (((int64_t)w1_dx * i0
+                    + (int64_t)w2_dx * i1
+                    + (int64_t)w0_dx * i2) * 256) / area;
+
+    int64_t i_dy =  (((int64_t)w1_dy * i0
+                    + (int64_t)w2_dy * i1
+                    + (int64_t)w0_dy * i2) * 256) / area;
+
     for (int y = miny; y <= maxy; y++) {
         int w0 = w0_row, w1 = w1_row, w2 = w2_row;
+
         int64_t z = z_row;
+        int64_t i = i_row;
 
         for (int x = minx; x <= maxx; x++) {
             if ((w0 | w1 | w2) >= 0) {
@@ -123,20 +139,26 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
                     zbuf[y][x] = (int32_t)z;
                     int64_t light = (z * LAMP_RANGE) >> 24;
                     if (light > 256) light = 256;
+
+                    int64_t intensity = (i >> 8);
+                    if (intensity < 0) intensity = 0;
+                    if (intensity > 256) intensity = 256;
                     int64_t lit = intensity * light;
                     fb[y][x] = base + shade_lut[lit >> 6];
                 }
             }
 
-            w0 += w0_dx;   /* one pixel right */
-            w1 += w1_dx;
-            w2 += w2_dx;
-            z  += z_dx;
+            w0  += w0_dx;   /* one pixel right */
+            w1  += w1_dx;
+            w2  += w2_dx;
+            z   += z_dx;
+            i   += i_dx;
         }
 
-        w0_row += w0_dy;   /* one row down */
-        w1_row += w1_dy;
-        w2_row += w2_dy;
-        z_row += z_dy;
+        w0_row  += w0_dy;   /* one row down */
+        w1_row  += w1_dy;
+        w2_row  += w2_dy;
+        z_row   += z_dy;
+        i_row   += i_dy;
     }
 }
