@@ -217,19 +217,25 @@ static Vec3 cube_normals[12];
 
 static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals };
 
-static Vec3  cube_pos   = { 0, 0, FIX(5) };
-static Vec3  cube2_pos   = { FIX(1.5), FIX(0.5), FIX(7) };
+static Vec3  cube_pos   = { 0, 0, FIX(1) };
+static Vec3  cube2_pos   = { FIX(1.5), FIX(0.5), FIX(-1) };
 static angle angle_x    = DEG(22.9);   /* cube tilt */
 static angle angle_y    = DEG(34.4);   /* cube spin */
 static int   auto_spin  = 1;
 static int   a_was_down = 0;
 
 /* ---- Room ----------------------------------------------------------------*/
+#define ROOM_X 4            //half width, -4 to 4
+#define ROOM_Z 2            //same
+#define ROOM_Y_LO (-1.2)    //floor
+#define ROOM_Y_HI 1.2       //celings
+#define PLAYER_RADIUS FIX(0.3)
+
 static const Vec3 room_verts[8] = {
-    { FIX(-4), FIX(-1.2), FIX(-2) }, { FIX( 4), FIX(-1.2), FIX(-2) },
-    { FIX( 4), FIX(1.2), FIX(-2) }, { FIX(-4), FIX(1.2), FIX(-2) },
-    { FIX(-4), FIX(-1.2), FIX(2) }, { FIX(4), FIX(-1.2), FIX(2) },
-    { FIX( 4), FIX(1.2), FIX(2) }, { FIX(-4), FIX(1.2), FIX(2) },
+    { FIX(-ROOM_X), FIX(ROOM_Y_LO), FIX(-ROOM_Z) }, { FIX( ROOM_X), FIX(ROOM_Y_LO), FIX(-ROOM_Z) },
+    { FIX( ROOM_X), FIX(ROOM_Y_HI), FIX(-ROOM_Z) }, { FIX(-ROOM_X), FIX(ROOM_Y_HI), FIX(-ROOM_Z) },
+    { FIX(-ROOM_X), FIX(ROOM_Y_LO), FIX( ROOM_Z) }, { FIX( ROOM_X), FIX(ROOM_Y_LO), FIX( ROOM_Z) },
+    { FIX( ROOM_X), FIX(ROOM_Y_HI), FIX( ROOM_Z) }, { FIX(-ROOM_X), FIX(ROOM_Y_HI), FIX( ROOM_Z) },
 };
 
 static const int room_tris[12][3] = {
@@ -327,6 +333,11 @@ void game_tick(const Input *in)
         cam_pos.x -= fix_mul(fix_sin(cam_yaw), walk);
         cam_pos.z -= fix_mul(fix_cos(cam_yaw), walk);
     }
+
+    if (cam_pos.x > FIX(ROOM_X) - PLAYER_RADIUS) cam_pos.x = FIX(ROOM_X) - PLAYER_RADIUS;
+    if (cam_pos.x < -FIX(ROOM_X) + PLAYER_RADIUS) cam_pos.x = -FIX(ROOM_X) + PLAYER_RADIUS;
+    if (cam_pos.z > FIX(ROOM_Z) - PLAYER_RADIUS) cam_pos.z = FIX(ROOM_Z) - PLAYER_RADIUS;
+    if (cam_pos.z < -FIX(ROOM_Z) + PLAYER_RADIUS) cam_pos.z = -FIX(ROOM_Z) + PLAYER_RADIUS;
 
     /* Z toggles auto-spin. Only act on the moment it's PRESSED, not held. */
     int a_down = (in->buttons & BTN_A) != 0;
