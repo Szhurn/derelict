@@ -1,18 +1,22 @@
 /*
  * gfx.c -- drawing primitives. Everything ends up as bytes in fb[][].
  */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "console.h"
-#include <math.h>
 
-#define LAMP_RANGE 384 //FIX(1.5)
-#define TEX_SIZE 64
+#define LAMP_RANGE 384   /* full lamp brightness within 1.5 units (1.5 x 256) */
+#define TEX_SIZE   64    /* texture is TEX_SIZE x TEX_SIZE, must be a power of two */
 
+/* Gamma table: linear light (0..1024) -> ramp position x16 (0..2032).
+ * The 4 extra bits are the fraction the dither uses. */
 static uint16_t shade_lut[1025];
 
+/* Test texture: grayscale, multiplied into the light. */
 static uint8_t tex[TEX_SIZE][TEX_SIZE];
 
+/* 4x4 ordered-dither thresholds (0..15). */
 static const uint8_t bayer[4][4] = {
     { 0,  8,   2, 10 },
     {12,  4,  14,  6 },
@@ -39,10 +43,11 @@ void gfx_clear(uint8_t color)
     memset(fb, color, sizeof fb);
 }
 
-static int32_t zbuf[SCREEN_H][SCREEN_W];   /* z-buffer for 3D triangles */
+static int32_t zbuf[SCREEN_H][SCREEN_W];   /* depth buffer: 1/z x256, bigger = closer */
+
 void gfx_clear_depth(void)
 {
-    memset(zbuf, 0, sizeof zbuf);   
+    memset(zbuf, 0, sizeof zbuf);
 }
 
 /* Plot one pixel. Anything off-screen is ignored ("clipped"), so callers
@@ -88,7 +93,28 @@ static int edge(int ax, int ay, int bx, int by, int px, int py)
     return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
 }
 
+/* Division that always rounds DOWN (toward minus infinity). b must be > 0.
+ * Plain C division rounds toward zero, which is wrong for negative a. */
+static int64_t floor_div(int64_t a, int64_t b)
+{
+    return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
 
+/* Narrow the pixel range [*kl, *kr] (pixels counted from minx) to those
+ * where this edge's value w + k*d is >= 0, i.e. on the inside. */
+static void span_limit(int64_t w, int64_t d, int64_t *kl, int64_t *kr)
+{
+    if (d > 0) {                                /* rising: limits the left  */
+        int64_t k = -floor_div(w, d);           /* round up of -w/d         */
+        if (k > *kl) *kl = k;
+    } else if (d < 0) {                         /* falling: limits the right */
+        int64_t k = floor_div(w, -d);           /* round down of w/-d       */
+        if (k < *kr) *kr = k;
+    } else if (w < 0) {                         /* flat and outside: empty  */
+        *kl = 1;
+        *kr = 0;
+    }
+}
 
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
@@ -180,49 +206,82 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
                     + (int64_t)w0_dy * v2)) / area;
 
     for (int y = miny; y <= maxy; y++) {
-        int w0 = w0_row, w1 = w1_row, w2 = w2_row;
 
-        int64_t z = z_row;
-        int64_t i = i_row;
-        int64_t u = u_row, v = v_row;
+        /* Where is this row inside the triangle? Pixels counted from minx. */
+        int64_t kl = 0, kr = maxx - minx;
+        span_limit(w0_row, w0_dx, &kl, &kr);
+        span_limit(w1_row, w1_dx, &kl, &kr);
+        span_limit(w2_row, w2_dx, &kl, &kr);
 
-        for (int x = minx; x <= maxx; x++) {
-            if ((w0 | w1 | w2) >= 0) {
+        if (kl <= kr) {                                 /* row not empty */
+            int xl = minx + (int)kl;
+            int xr = minx + (int)kr;
+
+            /* Jump every blended value to the span's first pixel. */
+            int64_t z = z_row + kl * z_dx;
+            int64_t i = i_row + kl * i_dx;
+            int64_t u = u_row + kl * u_dx;
+            int64_t v = v_row + kl * v_dx;
+
+            /* Exact texture coordinates (texels x256), refreshed every 16 pixels. */
+            int64_t us = 0, vs = 0, us_step = 0, vs_step = 0;
+
+            for (int x = xl; x <= xr; x++) {
+
+                /* Start of a 16-pixel run: real perspective divide here and
+                 * 16 pixels ahead, then step evenly in between. */
+                if (((x - xl) & 15) == 0) {
+                    int64_t z_start = z > 0 ? z : 1;    /* may be extrapolated */
+                    us = (u * 65536) / z_start;
+                    vs = (v * 65536) / z_start;
+
+                    int64_t z_end = z + 16 * z_dx;
+                    if (z_end <= 0) z_end = 1;
+                    int64_t us_end = ((u + 16 * u_dx) * 65536) / z_end;
+                    int64_t vs_end = ((v + 16 * v_dx) * 65536) / z_end;
+                    us_step = (us_end - us) / 16;
+                    vs_step = (vs_end - vs) / 16;
+                }
+
                 if (z > zbuf[y][x] && z > 0) {
                     zbuf[y][x] = (int32_t)z;
+
+                    /* Lamp falloff with distance (1/z), capped at full. */
                     int64_t light = (z * LAMP_RANGE) >> 24;
                     if (light > 256) light = 256;
 
-                    int64_t intensity = (i >> 8);
-                    if (intensity < 0) intensity = 0;
+                    /* Face angle, blended across the triangle (Gouraud). */
+                    int64_t intensity = i >> 8;
+                    if (intensity < 0)   intensity = 0;
                     if (intensity > 256) intensity = 256;
-                    int64_t lit = intensity * light;
 
-                    int64_t u_real = (u * 65536) / z;
-                    int64_t v_real = (v * 65536) / z;
-                    uint8_t texel = tex[(v_real >> 8) & (TEX_SIZE - 1)][(u_real >> 8) & (TEX_SIZE - 1)];
+                    int64_t lit = intensity * light;    /* 0..65536 */
+
+                    uint8_t texel = tex[(vs >> 8) & (TEX_SIZE - 1)][(us >> 8) & (TEX_SIZE - 1)];
                     lit = (lit * texel) >> 8;
+
+                    /* Gamma lookup + ordered dither onto the 128-step ramp. */
                     int idx = (shade_lut[lit >> 6] + bayer[y & 3][x & 3]) >> 4;
                     if (idx > 127) idx = 127;
                     fb[y][x] = base + idx;
                 }
-            }
 
-            w0  += w0_dx;   /* one pixel right */
-            w1  += w1_dx;
-            w2  += w2_dx;
-            z   += z_dx;
-            i   += i_dx;
-            u   += u_dx;
-            v   += v_dx;
+                z  += z_dx;     /* one pixel right */
+                i  += i_dx;
+                u  += u_dx;
+                v  += v_dx;
+                us += us_step;
+                vs += vs_step;
+            }
         }
 
-        w0_row  += w0_dy;   /* one row down */
-        w1_row  += w1_dy;
-        w2_row  += w2_dy;
-        z_row   += z_dy;
-        i_row   += i_dy;
-        u_row   += u_dy;
-        v_row   += v_dy;
+        w0_row += w0_dy;        /* one row down (even for empty rows) */
+        w1_row += w1_dy;
+        w2_row += w2_dy;
+        z_row  += z_dy;
+        i_row  += i_dy;
+        u_row  += u_dy;
+        v_row  += v_dy;
     }
 }
+
