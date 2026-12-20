@@ -79,11 +79,19 @@ static int edge(int ax, int ay, int bx, int by, int px, int py)
     return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
 }
 
+
+
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
  * back face (or has zero area) and is skipped -- that's back-face culling. */
-void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t base, int i0, int i1, int i2)
+void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
 {
+    int x0 = a->x, y0 = a->y;
+    int x1 = b->x, y1 = b->y;
+    int x2 = c->x, y2 = c->y;
+    int iz0 = a->iz, iz1 = b->iz, iz2 = c->iz;
+    int i0 = a->light, i1 = b->light, i2 = c->light;
+
     int area = edge(x0, y0, x1, y1, x2, y2);
     if (area <= 0) return;
 

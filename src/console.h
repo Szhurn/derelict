@@ -41,12 +41,18 @@ typedef struct {
     int      look_dx, look_dy;
 } Input;
 
+typedef struct {
+    int x, y;
+    int iz;
+    int light;
+} Vtx;
+
 /* ---- gfx.c ---- */
 void gfx_clear(uint8_t color);
 void gfx_pixel(int x, int y, uint8_t color);
 void gfx_line(int x0, int y0, int x1, int y1, uint8_t color);
 void gfx_init(void);
-void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t base, int i0, int i1, int i2);
+void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base);
 void gfx_clear_depth(void);
 
 /* ---- game.c ---- the platform layer calls these */

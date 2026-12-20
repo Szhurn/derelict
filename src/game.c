@@ -427,7 +427,10 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
 
     for (int t = 0; t < m->tri_count; t++) {
 
-        Vec3 in[3] = { vv[m->tris[t][0]], vv[m->tris[t][1]], vv[m->tris[t][2]] };
+        Vec3 in[3] = {  vv[m->tris[t][0]], 
+                        vv[m->tris[t][1]], 
+                        vv[m->tris[t][2]] 
+        };
 
         /* Lamp at eye: brightness from how directly the face points towards camera */
         Vec3 n = mat_apply(rot, m->normals[t]);
@@ -437,41 +440,17 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
         int  count = clip_near(in, out);
         if (count == 0) continue;
 
-        int lit[4];
+        Vtx v[4] = { 0 };
+        
         for (int k = 0; k < count; k++) {
-            Vec3 dir = {
-                -out[k].x,
-                -out[k].y,
-                -out[k].z
-            };
-
-            uint64_t len_sq =
-                (int64_t)dir.x * dir.x +
-                (int64_t)dir.y * dir.y +
-                (int64_t)dir.z * dir.z;
-            uint32_t length = isqrt64(len_sq);
-            int dp = 0;
-            if (length != 0) {
-                int64_t dot =
-                    (int64_t)n.x * dir.x +
-                    (int64_t)n.y * dir.y +
-                    (int64_t)n.z * dir.z;
-                dp = (int)(dot / length);
-            }
-            lit[k] = lamp(n, out[k]);
-        }
-        int sx[4], sy[4], iz[4];
-
-        for (int k = 0; k < count; k++) {
-            project(out[k], &sx[k], &sy[k]);
-            iz[k] = (1 << 24) / out[k].z;
+            project(out[k], &v[k].x, &v[k].y);
+            v[k].iz = (1 << 24) / out[k].z;
+            v[k].light = lamp(n, out[k]);
         }
 
-        gfx_triangle(sx[0], sy[0], sx[1], sy[1], sx[2], sy[2],
-            iz[0], iz[1], iz[2], base, lit[0], lit[1], lit[2]);
+        gfx_triangle(&v[0], &v[1], &v[2], base);
         if (count == 4)
-            gfx_triangle(sx[0], sy[0], sx[2], sy[2], sx[3], sy[3],
-                iz[0], iz[2], iz[3], base, lit[0], lit[2], lit[3]);
+            gfx_triangle(&v[0], &v[2], &v[3], base);
     }
 }
 
