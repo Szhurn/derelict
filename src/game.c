@@ -125,6 +125,18 @@ static Vec3 vec_sub(Vec3 a, Vec3 b)
     return r;
 }
 
+static uint32_t isqrt64(uint64_t n) {
+    uint32_t r = 0;
+
+    for (int bit = 31; bit >= 0; bit--) {
+        uint32_t c = r | (1u << bit);
+        if ((uint64_t)c * c <= n) {
+            r = c;
+        }
+    }
+    return r;
+}
+
 
 /* ---- Meshes ---------------------------------------------------------------- */
 #define MAX_MESH_VERTS 256
@@ -389,15 +401,40 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
 
     for (int t = 0; t < m->tri_count; t++) {
 
-        /* Flat shading: brightness from how directly the face points at the light. */
+        Vec3 in[3] = { vv[m->tris[t][0]], vv[m->tris[t][1]], vv[m->tris[t][2]] };
+
+        /* Lamp at eye: brightness from how directly the face points towards camera */
         Vec3 n = mat_apply(rot, m->normals[t]);
         n = mat_apply(view, n);
-        fix dp = -n.z;
+
+        Vec3 center = {
+            (in[0].x + in[1].x + in[2].x) / 3,
+            (in[0].y + in[1].y + in[2].y) / 3,
+            (in[0].z + in[1].z + in[2].z) / 3,
+        };
+        Vec3 dir = {
+            -center.x,
+            -center.y,
+            -center.z
+        };
+        uint64_t len_sq =
+            (int64_t)dir.x * dir.x +
+            (int64_t)dir.y * dir.y +
+            (int64_t)dir.z * dir.z;
+
+        uint32_t length = isqrt64(len_sq);
+        fix dp = 0;
+        if (length != 0) {
+            int64_t dot =
+                (int64_t)n.x * dir.x +
+                (int64_t)n.y * dir.y +
+                (int64_t)n.z * dir.z;
+            dp = (fix)(dot / length);
+        }
         if (dp < 0) dp = 0;
         uint8_t base = COL_RAMP(0);
         int intensity = dp;
 
-        Vec3 in[3] = { vv[m->tris[t][0]], vv[m->tris[t][1]], vv[m->tris[t][2]] };
         Vec3 out[4];
         int  count = clip_near(in, out);
         if (count == 0) continue;
