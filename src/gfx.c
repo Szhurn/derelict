@@ -4,6 +4,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include "console.h"
+#include <math.h>
+
+#define LAMP_RANGE 384 //FIX(1.5)
+
+static uint8_t shade_lut[1025];
+
+void gfx_init(void)
+{
+    for (int i = 0; i <= 1024; i++) {
+        float linear = (float)i / 1024.0f;
+        shade_lut[i] = (uint8_t)lroundf(127.0f * powf(linear, 1.0f / 2.2f));
+    }
+}
 
 void gfx_clear(uint8_t color)
 {
@@ -62,7 +75,7 @@ static int edge(int ax, int ay, int bx, int by, int px, int py)
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
  * back face (or has zero area) and is skipped -- that's back-face culling. */
-void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t color)
+void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int iz1, int iz2, uint8_t base, int intensity)
 {
     int area = edge(x0, y0, x1, y1, x2, y2);
     if (area <= 0) return;
@@ -108,7 +121,10 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
             if ((w0 | w1 | w2) >= 0) {
                 if (z > zbuf[y][x]) {
                     zbuf[y][x] = (int32_t)z;
-                    fb[y][x]   = color;
+                    int64_t light = (z * LAMP_RANGE) >> 24;
+                    if (light > 256) light = 256;
+                    int64_t lit = intensity * light;
+                    fb[y][x] = base + shade_lut[lit >> 6];
                 }
             }
 

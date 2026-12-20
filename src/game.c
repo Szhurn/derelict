@@ -14,21 +14,31 @@
  *   64..127  an amber ramp, for warnings
  *   255      pure white
  */
-#define COL_BLACK     0
-#define COL_GREEN(n)  (1 + (n))     /* n = 0..62 */
-#define COL_AMBER(n)  (64 + (n))    /* n = 0..63 */
-#define COL_WHITE     255
+#define COL_BLACK       0
+#define RAMP_STEPS      128
+#define COL_RAMP(n)     (1 + (n))
+#define COL_AMBER(n)    (129 + (n))    /* n = 0..63 */
+#define COL_GREEN(n)    (193 + (n))     /* n = 0..61 */
+#define COL_WHITE       255
 
 static void build_palette(void)
 {
     palette[COL_BLACK] = 0x000000;
-    for (int i = 0; i < 63; i++) {
-        int g = 20 + i * 235 / 62;
-        palette[COL_GREEN(i)] = (uint32_t)((g / 6) << 16 | g << 8 | (g / 4));
+
+    for (int i = 0; i < RAMP_STEPS; i++) {
+        int r = 150 * i / 127;
+        int g = 175 * i / 127;
+        int b = 210 * i / 127;
+
+        palette[COL_RAMP(i)] = (uint32_t)(r << 16 | g << 8 | b);
     }
     for (int i = 0; i < 64; i++) {
         int a = 20 + i * 235 / 63;
         palette[COL_AMBER(i)] = (uint32_t)(a << 16 | (a * 3 / 5) << 8 | (a / 8));
+    }
+    for (int i = 0; i < 62; i++) {
+        int g = 20 + i * 235 / 61;
+        palette[COL_GREEN(i)] = (uint32_t)((g / 6) << 16 | g << 8 | (g / 4));
     }
     palette[COL_WHITE] = 0xFFFFFF;
 }
@@ -188,9 +198,6 @@ static void project(Vec3 v, int *sx, int *sy)
     *sy = -v.y * FOCAL / v.z + SCREEN_H / 2;
 }
 
-/* ---- Lighting -------------------------------------------------------------- */
-/* Direction TOWARD the light, length 1: upper-left, slightly toward the viewer. */
-static const Vec3 light_dir = { -148, 148, -148 };
 
 /* ---- The cube ----------------------------------------------------------------
  * 8 corners, 2 units on each side, centered on its own origin.
@@ -299,6 +306,7 @@ void game_init(void)
     for (int i = 0; i < 1024; i++) {
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
     }
+    gfx_init();
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
 }
@@ -359,7 +367,7 @@ static void draw_test_pattern(void)
     }
 
     /* Palette strip along the bottom so you can see the color ramps. */
-    for (int x = 0; x < 63 * 2; x++)
+    for (int x = 0; x < 62 * 2; x++)
         for (int y = SCREEN_H - 6; y < SCREEN_H; y++) {
             gfx_pixel(4 + x,       y, (uint8_t)COL_GREEN(x / 2));
             gfx_pixel(4 + 130 + x, y, (uint8_t)COL_AMBER(x / 2));
@@ -368,22 +376,26 @@ static void draw_test_pattern(void)
 
 static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view) {
     
+    int sx[4], sy[4], iz[4] = { 0 }; //silencer
+
     Vec3 vv[MAX_MESH_VERTS];
 
     for (int i = 0; i < m->vert_count; i++) {
         Vec3 p = mat_apply(rot, m->verts[i]);   /* spin the cube     */
-        p = vec_add(p, pos);                  /* place it in world */
-        p = vec_sub(p, cam_pos);                   /* camera to origin  */
-        vv[i] = mat_apply(view, p);                   /* undo camera turn  */
+        p = vec_add(p, pos);                    /* place it in world */
+        p = vec_sub(p, cam_pos);                /* camera to origin  */
+        vv[i] = mat_apply(view, p);             /* undo camera turn  */
     }
 
     for (int t = 0; t < m->tri_count; t++) {
 
         /* Flat shading: brightness from how directly the face points at the light. */
         Vec3 n = mat_apply(rot, m->normals[t]);
-        fix  dp = vec_dot(n, light_dir);
+        n = mat_apply(view, n);
+        fix dp = -n.z;
         if (dp < 0) dp = 0;
-        uint8_t color = COL_GREEN(10 + dp * 50 / FIX_SCALE);
+        uint8_t base = COL_RAMP(0);
+        int intensity = dp;
 
         Vec3 in[3] = { vv[m->tris[t][0]], vv[m->tris[t][1]], vv[m->tris[t][2]] };
         Vec3 out[4];
@@ -398,10 +410,10 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
         }
 
         gfx_triangle(sx[0], sy[0], sx[1], sy[1], sx[2], sy[2],
-            iz[0], iz[1], iz[2], color);
+            iz[0], iz[1], iz[2], base, intensity);
         if (count == 4)
             gfx_triangle(sx[0], sy[0], sx[2], sy[2], sx[3], sy[3],
-                iz[0], iz[2], iz[3], color);
+                iz[0], iz[2], iz[3], base, intensity);
     }
 }
 
