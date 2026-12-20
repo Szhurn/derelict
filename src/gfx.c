@@ -100,8 +100,8 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
     int x2 = c->x, y2 = c->y;
     int iz0 = a->iz, iz1 = b->iz, iz2 = c->iz;
     int i0 = a->light, i1 = b->light, i2 = c->light;
-    int u0 = a->u, u1 = b->u, u2 = c->u;
-    int v0 = a->v, v1 = b->v, v2 = c->v;
+    int64_t u0 = a->u, u1 = b->u, u2 = c->u;
+    int64_t v0 = a->v, v1 = b->v, v2 = c->v;
 
     int area = edge(x0, y0, x1, y1, x2, y2);
     if (area <= 0) return;
@@ -156,28 +156,28 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
     /* Texture U */
     int64_t u_row = (((int64_t)w1_row * u0
                     + (int64_t)w2_row * u1
-                    + (int64_t)w0_row * u2) * 256) / area;
+                    + (int64_t)w0_row * u2)) / area;
 
     int64_t u_dx =  (((int64_t)w1_dx * u0
                     + (int64_t)w2_dx * u1
-                    + (int64_t)w0_dx * u2) * 256) / area;
+                    + (int64_t)w0_dx * u2)) / area;
 
     int64_t u_dy =  (((int64_t)w1_dy * u0
                     + (int64_t)w2_dy * u1
-                    + (int64_t)w0_dy * u2) * 256) / area;
+                    + (int64_t)w0_dy * u2)) / area;
 
     /* Texture V */
     int64_t v_row = (((int64_t)w1_row * v0
                     + (int64_t)w2_row * v1
-                    + (int64_t)w0_row * v2) * 256) / area;
+                    + (int64_t)w0_row * v2)) / area;
 
     int64_t v_dx =  (((int64_t)w1_dx * v0
                     + (int64_t)w2_dx * v1
-                    + (int64_t)w0_dx * v2) * 256) / area;
+                    + (int64_t)w0_dx * v2)) / area;
 
     int64_t v_dy =  (((int64_t)w1_dy * v0
                     + (int64_t)w2_dy * v1
-                    + (int64_t)w0_dy * v2) * 256) / area;
+                    + (int64_t)w0_dy * v2)) / area;
 
     for (int y = miny; y <= maxy; y++) {
         int w0 = w0_row, w1 = w1_row, w2 = w2_row;
@@ -188,7 +188,7 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
 
         for (int x = minx; x <= maxx; x++) {
             if ((w0 | w1 | w2) >= 0) {
-                if (z > zbuf[y][x]) {
+                if (z > zbuf[y][x] && z > 0) {
                     zbuf[y][x] = (int32_t)z;
                     int64_t light = (z * LAMP_RANGE) >> 24;
                     if (light > 256) light = 256;
@@ -197,7 +197,10 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
                     if (intensity < 0) intensity = 0;
                     if (intensity > 256) intensity = 256;
                     int64_t lit = intensity * light;
-                    uint8_t texel = tex[(v >> 16) & (TEX_SIZE - 1)][(u >> 16) & (TEX_SIZE - 1)];
+
+                    int64_t u_real = (u * 65536) / z;
+                    int64_t v_real = (v * 65536) / z;
+                    uint8_t texel = tex[(v_real >> 8) & (TEX_SIZE - 1)][(u_real >> 8) & (TEX_SIZE - 1)];
                     lit = (lit * texel) >> 8;
                     int idx = (shade_lut[lit >> 6] + bayer[y & 3][x & 3]) >> 4;
                     if (idx > 127) idx = 127;

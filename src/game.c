@@ -496,8 +496,8 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
             v[k].iz = (1 << 24) / out[k].p.z;
             v[k].light = lamp(n, out[k].p);
 
-            v[k].u = out[k].u;
-            v[k].v = out[k].v;
+            v[k].u = ((int64_t)out[k].u * v[k].iz) / 256;
+            v[k].v = ((int64_t)out[k].v * v[k].iz) / 256;
         }
 
         gfx_triangle(&v[0], &v[1], &v[2], base);

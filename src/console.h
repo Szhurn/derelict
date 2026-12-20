@@ -45,7 +45,7 @@ typedef struct {
     int x, y;
     int iz;
     int light;
-    int u, v;
+    int64_t u, v;
 } Vtx;
 
 /* ---- gfx.c ---- */
