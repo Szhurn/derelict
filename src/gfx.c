@@ -8,13 +8,20 @@
 
 #define LAMP_RANGE 384 //FIX(1.5)
 
-static uint8_t shade_lut[1025];
+static uint16_t shade_lut[1025];
+
+static const uint8_t bayer[4][4] = {
+    { 0,  8,   2, 10 },
+    {12,  4,  14,  6 },
+    { 3, 11,   1,  9 },
+    {15,  7,  13,  5 }
+};
 
 void gfx_init(void)
 {
     for (int i = 0; i <= 1024; i++) {
         float linear = (float)i / 1024.0f;
-        shade_lut[i] = (uint8_t)lroundf(127.0f * powf(linear, 1.0f / 2.2f));
+        shade_lut[i] = (uint16_t)lroundf(127.0f * 16.0f * powf(linear, 1.0f / 2.2f));
     }
 }
 
@@ -144,7 +151,9 @@ void gfx_triangle(int x0, int y0, int x1, int y1, int x2, int y2, int iz0, int i
                     if (intensity < 0) intensity = 0;
                     if (intensity > 256) intensity = 256;
                     int64_t lit = intensity * light;
-                    fb[y][x] = base + shade_lut[lit >> 6];
+                    int idx = (shade_lut[lit >> 6] + bayer[y & 3][x & 3]) >> 4;
+                    if (idx > 127) idx = 127;
+                    fb[y][x] = base + idx;
                 }
             }
 
