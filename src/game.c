@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include "console.h"
+#include <stdlib.h>
 
 /* ---- Palette ----------------------------------------------------------------
  * We decide what each color index means. Keeping it organized now saves
@@ -140,11 +141,13 @@ static uint32_t isqrt64(uint64_t n) {
 
 /* ---- Meshes ---------------------------------------------------------------- */
 #define MAX_MESH_VERTS 256
+#define TEXELS_PER_UNIT 32
 
 typedef struct {
     const Vec3* verts; int vert_count;
     const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
     Vec3* normals;
+    int (*uvs)[3][2];
 } Mesh;
 
 Vec3 vec_cross(Vec3 a, Vec3 b) {
@@ -192,6 +195,36 @@ static void mesh_build_normals(Mesh* m) {
     }
 }
 
+static void mesh_build_uvs(Mesh *m) 
+{
+    for (int t = 0; t < m->tri_count; t++) {
+        Vec3 n = m->normals[t];
+        int ax = abs(n.x);
+        int ay = abs(n.y);
+        int az = abs(n.z);
+
+        for (int k = 0; k < 3; k++) {
+            Vec3 p = m->verts[m->tris[t][k]];
+            int u, v;
+            if (ax >= ay && ax >= az) {
+                u = p.z;
+                v = p.y;
+            }
+            else if (ay >= ax && ay >= az) {
+                u = p.x;
+                v = p.z;
+            }
+            else {
+                u = p.x;
+                v = p.y;
+            }
+            m->uvs[t][k][0] = u * TEXELS_PER_UNIT;
+            m->uvs[t][k][1] = v * TEXELS_PER_UNIT;
+            
+        }
+    }
+}
+
 /* ---- Camera and projection ------------------------------------------------- */
 #define FOCAL  480         /* focal length in pixels: bigger = narrower view */
 #define NEAR   FIX(0.1)    /* nothing closer than this to the camera is drawn */
@@ -235,8 +268,8 @@ static const int cube_tris[12][3] = {
 
 /* One normal per triangle, same order as cube_tris. */
 static Vec3 cube_normals[12];
-
-static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals };
+static int cube_uvs[12][3][2];
+static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals, cube_uvs };
 
 static Vec3  cube_pos   = { 0, 0, FIX(1) };
 static Vec3  cube2_pos   = { FIX(1.5), FIX(0.5), FIX(-1) };
@@ -269,41 +302,53 @@ static const int room_tris[12][3] = {
 };
 
 static Vec3 room_normals[12];
-static Mesh room_mesh = { room_verts, 8, room_tris, 12, room_normals };
+static int room_uvs[12][3][2];
+static Mesh room_mesh = {
+    .verts = room_verts,
+    .vert_count = 8,
+    .tris = room_tris,
+    .tri_count = 12,
+    .uvs = room_uvs,
+    .normals = room_normals
+};
 
+typedef struct { Vec3 p; int u, v; } ClipVert;
 
 /* Clip a view-space triangle against z = NEAR.
  * Writes 0, 3 or 4 points to out[], in order. Returns how many. */
-static int clip_near(const Vec3 in[3], Vec3 out[4]) {
+static int clip_near(const ClipVert in[3], ClipVert out[4]) {
 
     int count = 0;
 
     for (int i = 0; i < 3; i++) {
-        Vec3 cur = in[i];
-        Vec3 next = in[(i + 1) % 3];
+        ClipVert cur = in[i];
+        ClipVert next = in[(i + 1) % 3];
 
-        bool cur_in = cur.z >= NEAR;
-        bool next_in = next.z >= NEAR;
+        bool cur_in = cur.p.z >= NEAR;
+        bool next_in = next.p.z >= NEAR;
 
         if (cur_in) {
             out[count++] = cur;
         }
 
         if (cur_in != next_in) {
-            Vec3 pin = cur_in ? cur : next;   /* the corner in front  */
-            Vec3 pout = cur_in ? next : cur;    /* the corner behind    */
-            int32_t dz = pin.z - pout.z;
-            int32_t t_num = pin.z - NEAR;
+            ClipVert pin = cur_in ? cur : next;   /* the corner in front  */
+            ClipVert pout = cur_in ? next : cur;    /* the corner behind    */
+            int32_t dz = pin.p.z - pout.p.z;
+            int32_t t_num = pin.p.z - NEAR;
 
-            Vec3 intersection;
+            ClipVert intersection;
 
-            intersection.x = pin.x +
-                (int32_t)(((int64_t)(pout.x - pin.x) * t_num) / dz);
+            intersection.p.x = pin.p.x +
+                (int32_t)(((int64_t)(pout.p.x - pin.p.x) * t_num) / dz);
 
-            intersection.y = pin.y +
-                (int32_t)(((int64_t)(pout.y - pin.y) * t_num) / dz);
+            intersection.p.y = pin.p.y +
+                (int32_t)(((int64_t)(pout.p.y - pin.p.y) * t_num) / dz);
 
-            intersection.z = NEAR;
+            intersection.p.z = NEAR;
+
+            intersection.u = pin.u + (int)(((int64_t)(pout.u - pin.u) * t_num) / dz);
+            intersection.v = pin.v + (int)(((int64_t)(pout.v - pin.v) * t_num) / dz);
 
             out[count++] = intersection;
         }
@@ -349,6 +394,8 @@ void game_init(void)
     gfx_init();
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
+    mesh_build_uvs(&cube_mesh); 
+    mesh_build_uvs(&room_mesh);
 }
 
 void game_tick(const Input *in)
@@ -427,25 +474,30 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
 
     for (int t = 0; t < m->tri_count; t++) {
 
-        Vec3 in[3] = {  vv[m->tris[t][0]], 
-                        vv[m->tris[t][1]], 
-                        vv[m->tris[t][2]] 
+        ClipVert in[3] = {
+            { vv[m->tris[t][0]], m->uvs[t][0][0], m->uvs[t][0][1] },
+            { vv[m->tris[t][1]], m->uvs[t][1][0], m->uvs[t][1][1] },
+            { vv[m->tris[t][2]], m->uvs[t][2][0], m->uvs[t][2][1] },           
         };
 
         /* Lamp at eye: brightness from how directly the face points towards camera */
         Vec3 n = mat_apply(rot, m->normals[t]);
         n = mat_apply(view, n);
         uint8_t base = COL_RAMP(0);
-        Vec3 out[4];
+        ClipVert out[4];
         int  count = clip_near(in, out);
         if (count == 0) continue;
 
         Vtx v[4] = { 0 };
         
         for (int k = 0; k < count; k++) {
-            project(out[k], &v[k].x, &v[k].y);
-            v[k].iz = (1 << 24) / out[k].z;
-            v[k].light = lamp(n, out[k]);
+            project(out[k].p, &v[k].x, &v[k].y);
+
+            v[k].iz = (1 << 24) / out[k].p.z;
+            v[k].light = lamp(n, out[k].p);
+
+            v[k].u = out[k].u;
+            v[k].v = out[k].v;
         }
 
         gfx_triangle(&v[0], &v[1], &v[2], base);
