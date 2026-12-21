@@ -56,6 +56,23 @@ static void resolve_palette(void)
 }
 
 
+void* plat_load_file(const char* name, size_t* size)
+{
+    char path[1024];
+    /* SDL_GetBasePath() = the folder the .exe is in, ending in a slash */
+    SDL_snprintf(path, sizeof path, "%sassets/%s", SDL_GetBasePath(), name);
+
+    void* data = SDL_LoadFile(path, size);
+    if (!data)
+        SDL_Log("plat_load_file: can't load %s: %s", path, SDL_GetError());
+    return data;
+}
+
+void plat_free_file(void* data)
+{
+    SDL_free(data);
+}
+
 int main(int argc, char** argv)
 {
     (void)argc; (void)argv;

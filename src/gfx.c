@@ -24,6 +24,78 @@ static const uint8_t bayer[4][4] = {
     {15,  7,  13,  5 }
 };
 
+static uint8_t tex_pool[1 << 20];
+static size_t tex_used = 0;
+
+static uint8_t* tex_pool_alloc(size_t n) 
+{
+    if (n > sizeof tex_pool - tex_used) return NULL;
+    uint8_t* p = &tex_pool[tex_used];
+    tex_used += n;
+    return p;
+}
+
+bool tex_load(Texture* t, const char* name) 
+{
+    size_t len = 0;
+    uint8_t* f = plat_load_file(name, &len);
+    if (!f) return false;
+
+    if (len < 18) {
+        plat_free_file(f);
+        return false;
+    }
+
+    uint8_t id_len  = f[0];
+    uint8_t type    = f[2];
+    uint8_t bpp     = f[16];
+    uint8_t desc    = f[17];
+
+    uint16_t width = f[12] | ((uint16_t)f[13] << 8);
+    uint16_t height = f[14] | ((uint16_t)f[15] << 8);
+
+    if (type != 3 || bpp != 8 || width != height || width == 0 || (width & (width - 1)) != 0) {
+        plat_free_file(f);
+        return false;
+    }
+
+    size_t pixels = (size_t)width * height;
+    size_t offset = 18 + (size_t)id_len;
+
+    if (offset > len || pixels > len - offset) {
+        plat_free_file(f);
+        return false;
+    }
+
+    uint8_t* data = tex_pool_alloc(pixels);
+    if (!data) {
+        plat_free_file(f);
+        return false;
+    }
+
+    const uint8_t* src = f + offset;
+
+    if (desc & 0x20) {
+        memcpy(data, src, pixels);
+    }
+    else {
+        for (int r = 0; r < height; r++) {
+            memcpy(
+                data + (size_t)(height - 1 - r) * width,
+                src + (size_t)r * width,
+                width
+            );
+        }
+    }
+
+    plat_free_file(f);
+
+    t->texels   = data;
+    t->size     = width;
+
+    return true;
+}
+
 void gfx_init(void)
 {
     for (int i = 0; i <= 1024; i++) {

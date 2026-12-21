@@ -26,6 +26,10 @@ add_executable(derelict
     src/game.c      
 )
 
+add_custom_command(TARGET derelict POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:derelict>/assets)
+
 if(MSVC)
     enable_language(ASM_MASM)
     target_compile_options(derelict PRIVATE /W4)

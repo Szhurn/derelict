@@ -143,6 +143,8 @@ static uint32_t isqrt64(uint64_t n) {
 #define MAX_MESH_VERTS 256
 #define TEXELS_PER_UNIT 32
 
+static Texture panel_tex;
+
 typedef struct {
     const Vec3* verts; int vert_count;
     const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
@@ -396,6 +398,7 @@ void game_init(void)
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 
     mesh_build_uvs(&room_mesh);
+    tex_load(&panel_tex, "panel.tga");
 }
 
 void game_tick(const Input *in)

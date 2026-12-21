@@ -13,10 +13,15 @@
 #define CONSOLE_H
 
 #include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
 
 #define SCREEN_W 640
 #define SCREEN_H 400
 #define TICKS_PER_SECOND 60
+
+void* plat_load_file(const char* name, size_t* size);
+void  plat_free_file(void* data);
 
 /* The framebuffer. fb[y][x] holds a palette index (0..255).
  * This is our "video RAM": the game writes bytes here, and the platform
@@ -48,6 +53,11 @@ typedef struct {
     int64_t u, v;
 } Vtx;
 
+typedef struct {
+    int size;
+    const uint8_t* texels;
+} Texture;
+
 /* ---- gfx.c ---- */
 void gfx_clear(uint8_t color);
 void gfx_pixel(int x, int y, uint8_t color);
@@ -55,6 +65,7 @@ void gfx_line(int x0, int y0, int x1, int y1, uint8_t color);
 void gfx_init(void);
 void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base);
 void gfx_clear_depth(void);
+bool tex_load(Texture* t, const char* name);
 
 /* ---- game.c ---- the platform layer calls these */
 void game_init(void);
