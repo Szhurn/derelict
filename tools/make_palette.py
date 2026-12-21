@@ -5,6 +5,14 @@ make_palette.py -- builds assets/palette.gpl, the game's single 256-color palett
 Edit the RAMPS and FULLBRIGHT lists below and rerun:
     python tools/make_palette.py
 
+Writes two files with the SAME 256 indices:
+    assets/palette.gpl      the real palette, used by the game and for anything
+                            that is meant to glow (screens, stars, warning lights)
+    assets/palette_lit.gpl  for converting LIT surfaces (walls, panels, props):
+                            spare and fullbright slots are set to a garish magenta
+                            that no real image is ever nearest to, so GIMP can
+                            only pick real lit ramp colors
+
 Layout:
     0           black
     ramps       16 shades each, dark -> bright, in list order from index 1
@@ -19,6 +27,7 @@ import os
 
 STEPS = 16
 FULLBRIGHT_START = 224
+UNPICKABLE = (255, 0, 255)   # stands in for spare/fullbright in palette_lit.gpl
 
 # name, dark (r, g, b), bright (r, g, b)
 RAMPS = [
@@ -49,6 +58,14 @@ def blend(a, b, t):
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
+def write_gpl(path, title, colors):
+    with open(path, "w", newline="\n") as f:
+        f.write(f"GIMP Palette\nName: {title}\nColumns: 16\n#\n")
+        for i, ((r, g, b), name) in enumerate(colors):
+            f.write(f"{r:3d} {g:3d} {b:3d}\t{i:3d} {name}\n")
+    print(f"wrote {os.path.normpath(path)}")
+
+
 def main():
     colors = [((0, 0, 0), "black")]
 
@@ -69,13 +86,14 @@ def main():
     if len(colors) != 256:
         raise SystemExit(f"palette has {len(colors)} colors, must be exactly 256")
 
+    # The lit version: only real ramp colors (and black) can be picked.
+    lit = [(UNPICKABLE, name) if (i >= FULLBRIGHT_START or name == "spare") else (c, name)
+           for i, (c, name) in enumerate(colors)]
+
     here = os.path.dirname(os.path.abspath(__file__))
-    out = os.path.join(here, "..", "assets", "palette.gpl")
-    with open(out, "w", newline="\n") as f:
-        f.write("GIMP Palette\nName: DERELICT\nColumns: 16\n#\n")
-        for i, ((r, g, b), name) in enumerate(colors):
-            f.write(f"{r:3d} {g:3d} {b:3d}\t{i:3d} {name}\n")
-    print(f"wrote {os.path.normpath(out)}")
+    assets = os.path.join(here, "..", "assets")
+    write_gpl(os.path.join(assets, "palette.gpl"), "DERELICT", colors)
+    write_gpl(os.path.join(assets, "palette_lit.gpl"), "DERELICT lit", lit)
 
     # Index map, for reference when writing code.
     print(f"  0       black")
