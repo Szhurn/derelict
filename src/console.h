@@ -67,6 +67,7 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base, const 
 void gfx_clear_depth(void);
 bool tex_load(Texture* t, const char* name);
 const Texture* gfx_checker(void);
+bool pal_load(const char* name);
 
 /* ---- game.c ---- the platform layer calls these */
 void game_init(void);

@@ -104,6 +104,7 @@ const Texture* gfx_checker(void)
 
 void gfx_init(void)
 {
+    pal_load("palette.gpl");
     for (int i = 0; i <= 1024; i++) {
         float linear = (float)i / 1024.0f;
         shade_lut[i] = (uint16_t)lroundf(127.0f * 16.0f * powf(linear, 1.0f / 2.2f));
@@ -195,6 +196,64 @@ static void span_limit(int64_t w, int64_t d, int64_t *kl, int64_t *kr)
         *kl = 1;
         *kr = 0;
     }
+}
+
+static uint32_t pal_src[256];
+
+static int read_int(const uint8_t* f, size_t len, size_t* i) {
+    while (*i < len && (f[*i] == ' ' || f[*i] == '\t')) {
+        (*i)++;
+    }
+
+    if(*i >= len || f[*i] < '0' || f[*i] > '9') {
+        return -1;
+	}
+
+    int value = 0;
+    while (*i < len && f[*i] >= '0' && f[*i] <= '9') {
+        value = value * 10 + (f[*i] - '0');
+		
+        if (value > 255) {
+            return -1;
+        }
+		(*i)++;
+    }
+    return value;
+}
+
+bool pal_load(const char* name)
+{
+    size_t len = 0;
+    uint8_t* f = plat_load_file(name, &len);
+	if (!f) return false;
+	int count = 0;
+    size_t i = 0;
+    while (i < len) {
+        while (i < len && (f[i] == ' ' || f[i] == '\t')) {
+            i++;
+        }
+        if (i < len && f[i] >= '0' && f[i] <= '9') {
+            int r = read_int(f, len, &i);
+            int g = read_int(f, len, &i);
+            int b = read_int(f, len, &i);
+            if (r < 0 || g < 0 || b < 0) {
+                plat_free_file(f);
+                return false;
+            }
+            if (count >= 256) { plat_free_file(f); return false; }
+			pal_src[count++] = (uint32_t)(r << 16 | g << 8 | b);
+        }
+        while (i < len && f[i] != '\n') {
+            i++;
+        }
+        if (i < len) {
+            i++;
+        }
+    
+    }
+	plat_free_file(f);
+    return count == 256;
+            
 }
 
 /* Filled triangle using edge functions.
