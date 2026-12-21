@@ -150,6 +150,7 @@ typedef struct {
     const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
     Vec3* normals;
     int (*uvs)[3][2];
+    const Texture *tex;
 } Mesh;
 
 Vec3 vec_cross(Vec3 a, Vec3 b) {
@@ -205,20 +206,23 @@ static void mesh_build_uvs(Mesh *m)
         int ay = abs(n.y);
         int az = abs(n.z);
 
+        int sx = (n.x > 0) - (n.x < 0);
+        int sz = (n.z > 0) - (n.z < 0);
+
         for (int k = 0; k < 3; k++) {
             Vec3 p = m->verts[m->tris[t][k]];
             int u, v;
             if (ax >= ay && ax >= az) {
-                u = p.z;
-                v = p.y;
+                u = p.z * sx;
+                v = -p.y;
             }
             else if (ay >= ax && ay >= az) {
                 u = p.x;
                 v = p.z;
             }
             else {
-                u = p.x;
-                v = p.y;
+                u = p.x * -sz;
+                v = -p.y;
             }
             m->uvs[t][k][0] = u * TEXELS_PER_UNIT;
             m->uvs[t][k][1] = v * TEXELS_PER_UNIT;
@@ -394,6 +398,8 @@ void game_init(void)
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
     }
     gfx_init();
+    cube_mesh.tex = gfx_checker();
+    room_mesh.tex = &panel_tex;
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 
@@ -503,9 +509,9 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
             v[k].v = ((int64_t)out[k].v * v[k].iz) / 256;
         }
 
-        gfx_triangle(&v[0], &v[1], &v[2], base);
+        gfx_triangle(&v[0], &v[1], &v[2], base, m->tex);
         if (count == 4)
-            gfx_triangle(&v[0], &v[2], &v[3], base);
+            gfx_triangle(&v[0], &v[2], &v[3], base, m->tex);
     }
 }
 

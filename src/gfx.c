@@ -96,6 +96,12 @@ bool tex_load(Texture* t, const char* name)
     return true;
 }
 
+static Texture checker_tex;
+const Texture* gfx_checker(void)
+{
+    return &checker_tex;
+}
+
 void gfx_init(void)
 {
     for (int i = 0; i <= 1024; i++) {
@@ -106,8 +112,11 @@ void gfx_init(void)
         for (int x = 0; x < TEX_SIZE; x++) {
             int checker = ((x / 8) + (y / 8)) & 1;
             tex[y][x] = checker ? 160 : 255;
+            
         }
     }
+    checker_tex.size = TEX_SIZE;
+    checker_tex.texels = &tex[0][0];
 }
 
 void gfx_clear(uint8_t color)
@@ -191,7 +200,7 @@ static void span_limit(int64_t w, int64_t d, int64_t *kl, int64_t *kr)
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
  * back face (or has zero area) and is skipped -- that's back-face culling. */
-void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
+void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base, const Texture *tex)
 {
     int x0 = a->x, y0 = a->y;
     int x1 = b->x, y1 = b->y;
@@ -200,6 +209,9 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
     int i0 = a->light, i1 = b->light, i2 = c->light;
     int64_t u0 = a->u, u1 = b->u, u2 = c->u;
     int64_t v0 = a->v, v1 = b->v, v2 = c->v;
+
+    int mask = tex->size - 1;
+
 
     int area = edge(x0, y0, x1, y1, x2, y2);
     if (area <= 0) return;
@@ -329,7 +341,7 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base)
 
                     int64_t lit = intensity * light;    /* 0..65536 */
 
-                    uint8_t texel = tex[(vs >> 8) & (TEX_SIZE - 1)][(us >> 8) & (TEX_SIZE - 1)];
+                    uint8_t texel = tex->texels[((vs >> 8) & mask) * tex->size + ((us >> 8) & mask)];
                     lit = (lit * texel) >> 8;
 
                     /* Gamma lookup + ordered dither onto the 128-step ramp. */

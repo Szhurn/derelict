@@ -1,0 +1,260 @@
+GIMP Palette
+Name: DERELICT
+Columns: 16
+#
+  0   0   0	  0 black
+  6   8  14	  1 steel_cold_00
+ 15  18  25	  2 steel_cold_01
+ 24  28  36	  3 steel_cold_02
+ 33  38  47	  4 steel_cold_03
+ 42  47  58	  5 steel_cold_04
+ 51  57  69	  6 steel_cold_05
+ 60  67  80	  7 steel_cold_06
+ 69  77  91	  8 steel_cold_07
+ 77  87 101	  9 steel_cold_08
+ 86  97 112	 10 steel_cold_09
+ 95 107 123	 11 steel_cold_10
+104 117 134	 12 steel_cold_11
+113 126 145	 13 steel_cold_12
+122 136 156	 14 steel_cold_13
+131 146 167	 15 steel_cold_14
+140 156 178	 16 steel_cold_15
+  4   5   8	 17 steel_dark_00
+ 10  11  15	 18 steel_dark_01
+ 15  17  21	 19 steel_dark_02
+ 21  23  28	 20 steel_dark_03
+ 26  29  34	 21 steel_dark_04
+ 32  35  41	 22 steel_dark_05
+ 38  41  47	 23 steel_dark_06
+ 43  47  54	 24 steel_dark_07
+ 49  52  60	 25 steel_dark_08
+ 54  58  67	 26 steel_dark_09
+ 60  64  73	 27 steel_dark_10
+ 66  70  80	 28 steel_dark_11
+ 71  76  86	 29 steel_dark_12
+ 77  82  93	 30 steel_dark_13
+ 82  88  99	 31 steel_dark_14
+ 88  94 106	 32 steel_dark_15
+ 10  12  18	 33 steel_pale_00
+ 22  24  31	 34 steel_pale_01
+ 34  36  43	 35 steel_pale_02
+ 46  48  56	 36 steel_pale_03
+ 57  61  68	 37 steel_pale_04
+ 69  73  81	 38 steel_pale_05
+ 81  85  93	 39 steel_pale_06
+ 93  97 106	 40 steel_pale_07
+105 109 118	 41 steel_pale_08
+117 121 131	 42 steel_pale_09
+129 133 143	 43 steel_pale_10
+141 145 156	 44 steel_pale_11
+152 158 168	 45 steel_pale_12
+164 170 181	 46 steel_pale_13
+176 182 193	 47 steel_pale_14
+188 194 206	 48 steel_pale_15
+  3   6  16	 49 cabin_blue_00
+  8  14  27	 50 cabin_blue_01
+ 14  21  37	 51 cabin_blue_02
+ 19  29  48	 52 cabin_blue_03
+ 25  36  59	 53 cabin_blue_04
+ 30  44  69	 54 cabin_blue_05
+ 35  52  80	 55 cabin_blue_06
+ 41  59  91	 56 cabin_blue_07
+ 46  67 101	 57 cabin_blue_08
+ 52  74 112	 58 cabin_blue_09
+ 57  82 123	 59 cabin_blue_10
+ 62  90 133	 60 cabin_blue_11
+ 68  97 144	 61 cabin_blue_12
+ 73 105 155	 62 cabin_blue_13
+ 79 112 165	 63 cabin_blue_14
+ 84 120 176	 64 cabin_blue_15
+ 12   6   5	 65 rust_00
+ 22  11   8	 66 rust_01
+ 32  17  11	 67 rust_02
+ 42  22  14	 68 rust_03
+ 53  28  18	 69 rust_04
+ 63  33  21	 70 rust_05
+ 73  39  24	 71 rust_06
+ 83  44  27	 72 rust_07
+ 93  50  30	 73 rust_08
+103  55  33	 74 rust_09
+113  61  36	 75 rust_10
+123  66  39	 76 rust_11
+134  72  43	 77 rust_12
+144  77  46	 78 rust_13
+154  83  49	 79 rust_14
+164  88  52	 80 rust_15
+ 10   7   3	 81 rad_brown_00
+ 22  16   7	 82 rad_brown_01
+ 35  25  11	 83 rad_brown_02
+ 47  34  15	 84 rad_brown_03
+ 60  42  19	 85 rad_brown_04
+ 72  51  23	 86 rad_brown_05
+ 84  60  27	 87 rad_brown_06
+ 97  69  31	 88 rad_brown_07
+109  78  36	 89 rad_brown_08
+122  87  40	 90 rad_brown_09
+134  96  44	 91 rad_brown_10
+146 105  48	 92 rad_brown_11
+159 113  52	 93 rad_brown_12
+171 122  56	 94 rad_brown_13
+184 131  60	 95 rad_brown_14
+196 140  64	 96 rad_brown_15
+ 10   6  16	 97 heat_tint_00
+ 21  16  21	 98 heat_tint_01
+ 32  25  27	 99 heat_tint_02
+ 43  35  32	100 heat_tint_03
+ 54  44  37	101 heat_tint_04
+ 65  54  43	102 heat_tint_05
+ 76  64  48	103 heat_tint_06
+ 87  73  53	104 heat_tint_07
+ 99  83  59	105 heat_tint_08
+110  92  64	106 heat_tint_09
+121 102  69	107 heat_tint_10
+132 112  75	108 heat_tint_11
+143 121  80	109 heat_tint_12
+154 131  85	110 heat_tint_13
+165 140  91	111 heat_tint_14
+176 150  96	112 heat_tint_15
+ 18   8   2	113 amber_00
+ 33  19   6	114 amber_01
+ 49  30  11	115 amber_02
+ 64  42  15	116 amber_03
+ 80  53  19	117 amber_04
+ 95  64  23	118 amber_05
+111  75  28	119 amber_06
+126  86  32	120 amber_07
+142  98  36	121 amber_08
+157 109  40	122 amber_09
+173 120  45	123 amber_10
+188 131  49	124 amber_11
+204 142  53	125 amber_12
+219 154  57	126 amber_13
+235 165  62	127 amber_14
+250 176  66	128 amber_15
+ 14   2   4	129 red_00
+ 28   5   7	130 red_01
+ 42   9   9	131 red_02
+ 56  12  12	132 red_03
+ 69  15  14	133 red_04
+ 83  19  17	134 red_05
+ 97  22  19	135 red_06
+111  25  22	136 red_07
+125  29  24	137 red_08
+139  32  27	138 red_09
+153  35  29	139 red_10
+167  39  32	140 red_11
+180  42  34	141 red_12
+194  45  37	142 red_13
+208  49  39	143 red_14
+222  52  42	144 red_15
+  2   8   4	145 phosphor_00
+  9  23  12	146 phosphor_01
+ 16  39  21	147 phosphor_02
+ 24  54  29	148 phosphor_03
+ 31  70  38	149 phosphor_04
+ 38  85  46	150 phosphor_05
+ 45 101  54	151 phosphor_06
+ 52 116  63	152 phosphor_07
+ 60 132  71	153 phosphor_08
+ 67 147  80	154 phosphor_09
+ 74 163  88	155 phosphor_10
+ 81 178  96	156 phosphor_11
+ 88 194 105	157 phosphor_12
+ 96 209 113	158 phosphor_13
+103 225 122	159 phosphor_14
+110 240 130	160 phosphor_15
+  0   0   0	161 spare
+  0   0   0	162 spare
+  0   0   0	163 spare
+  0   0   0	164 spare
+  0   0   0	165 spare
+  0   0   0	166 spare
+  0   0   0	167 spare
+  0   0   0	168 spare
+  0   0   0	169 spare
+  0   0   0	170 spare
+  0   0   0	171 spare
+  0   0   0	172 spare
+  0   0   0	173 spare
+  0   0   0	174 spare
+  0   0   0	175 spare
+  0   0   0	176 spare
+  0   0   0	177 spare
+  0   0   0	178 spare
+  0   0   0	179 spare
+  0   0   0	180 spare
+  0   0   0	181 spare
+  0   0   0	182 spare
+  0   0   0	183 spare
+  0   0   0	184 spare
+  0   0   0	185 spare
+  0   0   0	186 spare
+  0   0   0	187 spare
+  0   0   0	188 spare
+  0   0   0	189 spare
+  0   0   0	190 spare
+  0   0   0	191 spare
+  0   0   0	192 spare
+  0   0   0	193 spare
+  0   0   0	194 spare
+  0   0   0	195 spare
+  0   0   0	196 spare
+  0   0   0	197 spare
+  0   0   0	198 spare
+  0   0   0	199 spare
+  0   0   0	200 spare
+  0   0   0	201 spare
+  0   0   0	202 spare
+  0   0   0	203 spare
+  0   0   0	204 spare
+  0   0   0	205 spare
+  0   0   0	206 spare
+  0   0   0	207 spare
+  0   0   0	208 spare
+  0   0   0	209 spare
+  0   0   0	210 spare
+  0   0   0	211 spare
+  0   0   0	212 spare
+  0   0   0	213 spare
+  0   0   0	214 spare
+  0   0   0	215 spare
+  0   0   0	216 spare
+  0   0   0	217 spare
+  0   0   0	218 spare
+  0   0   0	219 spare
+  0   0   0	220 spare
+  0   0   0	221 spare
+  0   0   0	222 spare
+  0   0   0	223 spare
+ 60 200  90	224 fb_phosphor_0
+ 86 211 112	225 fb_phosphor_1
+112 222 134	226 fb_phosphor_2
+138 233 156	227 fb_phosphor_3
+164 244 178	228 fb_phosphor_4
+190 255 200	229 fb_phosphor_5
+200 110  20	230 fb_amber_0
+211 133  46	231 fb_amber_1
+222 156  72	232 fb_amber_2
+233 179  98	233 fb_amber_3
+244 202 124	234 fb_amber_4
+255 225 150	235 fb_amber_5
+180  20  20	236 fb_red_0
+195  40  36	237 fb_red_1
+210  60  52	238 fb_red_2
+225  80  68	239 fb_red_3
+240 100  84	240 fb_red_4
+255 120 100	241 fb_red_5
+ 40  90 255	242 fb_cherenkov_0
+ 70 117 255	243 fb_cherenkov_1
+100 144 255	244 fb_cherenkov_2
+130 171 255	245 fb_cherenkov_3
+160 198 255	246 fb_cherenkov_4
+190 225 255	247 fb_cherenkov_5
+170 175 185	248 fb_white_0
+198 202 208	249 fb_white_1
+227 228 232	250 fb_white_2
+255 255 255	251 fb_white_3
+  0   0   0	252 fb_spare_0
+  0   0   0	253 fb_spare_1
+  0   0   0	254 fb_spare_2
+  0   0   0	255 fb_spare_3

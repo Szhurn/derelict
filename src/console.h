@@ -63,9 +63,10 @@ void gfx_clear(uint8_t color);
 void gfx_pixel(int x, int y, uint8_t color);
 void gfx_line(int x0, int y0, int x1, int y1, uint8_t color);
 void gfx_init(void);
-void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base);
+void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base, const Texture *tex);
 void gfx_clear_depth(void);
 bool tex_load(Texture* t, const char* name);
+const Texture* gfx_checker(void);
 
 /* ---- game.c ---- the platform layer calls these */
 void game_init(void);
