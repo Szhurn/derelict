@@ -8,6 +8,7 @@
 
 #define LAMP_RANGE 384   /* full lamp brightness within 1.5 units (1.5 x 256) */
 #define TEX_SIZE   64    /* texture is TEX_SIZE x TEX_SIZE, must be a power of two */
+#define LIGHT_LEVELS 64
 
 /* Gamma table: linear light (0..1024) -> ramp position x16 (0..2032).
  * The 4 extra bits are the fraction the dither uses. */
@@ -27,6 +28,7 @@ static const uint8_t bayer[4][4] = {
 static uint8_t tex_pool[1 << 20];
 static size_t tex_used = 0;
 static uint32_t pal_src[256];
+static uint8_t light_table[LIGHT_LEVELS][256];
 
 static uint8_t* tex_pool_alloc(size_t n) 
 {
@@ -114,6 +116,27 @@ static int pal_nearest(int r, int g, int b, int first, int last) {
     return best;
 }
 
+static void build_light_table(void)
+{
+    for (int L = 0; L < LIGHT_LEVELS; L++) {
+        for (int c = 0; c < 256; c++) {
+            if (c >= 224) {
+                light_table[L][c] = (uint8_t)c;
+                continue;
+            }
+            if (c >= 161) {
+                light_table[L][c] = 0;
+                continue;
+            }
+            uint32_t col = pal_src[c];
+            int r = (int)((col >> 16) & 0xFF) * L / 63;
+            int g = (int)((col >> 8) & 0xFF) * L / 63;
+            int b = (int)(col & 0xFF) * L / 63;
+            light_table[L][c] = (uint8_t)pal_nearest(r, g, b, 0, 160);
+        }
+    }
+}
+
 static Texture checker_tex;
 const Texture* gfx_checker(void)
 {
@@ -122,20 +145,22 @@ const Texture* gfx_checker(void)
 
 void gfx_init(void)
 {
-    pal_load("palette.gpl");
+    if (!pal_load("palette.gpl")) return;
+    build_light_table();
     for (int i = 0; i <= 1024; i++) {
         float linear = (float)i / 1024.0f;
-        shade_lut[i] = (uint16_t)lroundf(127.0f * 16.0f * powf(linear, 1.0f / 2.2f));
+        shade_lut[i] = (uint16_t)lroundf(63.0f * 16.0f * powf(linear, 1.0f / 2.2f));
     }
     for (int y = 0; y < TEX_SIZE; y++) {
         for (int x = 0; x < TEX_SIZE; x++) {
             int checker = ((x / 8) + (y / 8)) & 1;
-            tex[y][x] = checker ? 160 : 255;
+            tex[y][x] = checker ? 16 : 12;
             
         }
     }
     checker_tex.size = TEX_SIZE;
     checker_tex.texels = &tex[0][0];
+    for (int i = 0; i < 256; i++) palette[i] = pal_src[i];
 }
 
 void gfx_clear(uint8_t color)
@@ -268,9 +293,10 @@ bool pal_load(const char* name)
     
     }
 	plat_free_file(f);
-    return count == 256;
-            
+    return count == 256;   
 }
+
+
 
 /* Filled triangle using edge functions.
  * Only draws triangles wound clockwise on screen; anything else is a
@@ -415,14 +441,12 @@ void gfx_triangle(const Vtx *a, const Vtx *b, const Vtx *c, uint8_t base, const 
                     if (intensity > 256) intensity = 256;
 
                     int64_t lit = intensity * light;    /* 0..65536 */
-
                     uint8_t texel = tex->texels[((vs >> 8) & mask) * tex->size + ((us >> 8) & mask)];
-                    lit = (lit * texel) >> 8;
 
                     /* Gamma lookup + ordered dither onto the 128-step ramp. */
-                    int idx = (shade_lut[lit >> 6] + bayer[y & 3][x & 3]) >> 4;
-                    if (idx > 127) idx = 127;
-                    fb[y][x] = base + idx;
+                    int level = (shade_lut[lit >> 6] + bayer[y & 3][x & 3]) >> 4;
+                    if (level > LIGHT_LEVELS - 1) level = LIGHT_LEVELS - 1;
+                    fb[y][x] = light_table[level][texel];
                 }
 
                 z  += z_dx;     /* one pixel right */
