@@ -400,11 +400,13 @@ void game_init(void)
     gfx_init();
     cube_mesh.tex = gfx_checker();
     room_mesh.tex = &panel_tex;
+    if (!tex_load(&panel_tex, "panel.tga")) {
+        room_mesh.tex = gfx_checker();
+    }
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 
     mesh_build_uvs(&room_mesh);
-    tex_load(&panel_tex, "panel.tga");
 }
 
 void game_tick(const Input *in)

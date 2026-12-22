@@ -54,16 +54,28 @@ bool tex_load(Texture* t, const char* name)
     uint8_t bpp     = f[16];
     uint8_t desc    = f[17];
 
+    uint16_t cmap_len = f[5] | ((uint16_t)f[6] << 8);
+    uint8_t cmap_bits = f[7];
+
     uint16_t width = f[12] | ((uint16_t)f[13] << 8);
     uint16_t height = f[14] | ((uint16_t)f[15] << 8);
 
-    if (type != 3 || bpp != 8 || width != height || width == 0 || (width & (width - 1)) != 0) {
+    if ((type != 1 && type != 3) || bpp != 8 || width != height || width == 0 || (width & (width - 1)) != 0) {
         plat_free_file(f);
         return false;
     }
 
+    size_t cmap_bytes = 0;
+    if (f[1] == 1) {
+        if (cmap_bits % 8 != 0) {
+            plat_free_file(f);
+            return false;
+        }
+        cmap_bytes = (size_t)cmap_len * (cmap_bits / 8);
+    }
+
     size_t pixels = (size_t)width * height;
-    size_t offset = 18 + (size_t)id_len;
+    size_t offset = 18 + (size_t)id_len + cmap_bytes;
 
     if (offset > len || pixels > len - offset) {
         plat_free_file(f);
