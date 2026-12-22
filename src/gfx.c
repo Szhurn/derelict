@@ -26,6 +26,7 @@ static const uint8_t bayer[4][4] = {
 
 static uint8_t tex_pool[1 << 20];
 static size_t tex_used = 0;
+static uint32_t pal_src[256];
 
 static uint8_t* tex_pool_alloc(size_t n) 
 {
@@ -94,6 +95,23 @@ bool tex_load(Texture* t, const char* name)
     t->size     = width;
 
     return true;
+}
+
+static int pal_nearest(int r, int g, int b, int first, int last) {
+    int best = first;
+    int best_dist = 0x7FFFFFFF;
+    for (int i = first; i <= last; i++) {
+        uint32_t c = pal_src[i];
+        int dr = r - ((c >> 16) & 0xFF);
+        int dg = g - ((c >> 8) & 0xFF);
+        int db = b - ((c >> 0) & 0xFF);
+        int dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (dist < best_dist) {
+            best_dist = dist;
+            best = i;
+        }
+    }
+    return best;
 }
 
 static Texture checker_tex;
@@ -197,8 +215,6 @@ static void span_limit(int64_t w, int64_t d, int64_t *kl, int64_t *kr)
         *kr = 0;
     }
 }
-
-static uint32_t pal_src[256];
 
 static int read_int(const uint8_t* f, size_t len, size_t* i) {
     while (*i < len && (f[*i] == ' ' || f[*i] == '\t')) {
