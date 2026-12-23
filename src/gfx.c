@@ -5,8 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "console.h"
+#include "fixed.h"
 
-#define LAMP_RANGE 384   /* full lamp brightness within 1.5 units (1.5 x 256) */
+#define LAMP_RANGE FIX(1.5)   /* full lamp brightness within 1.5 units (1.5 x 256) */
 #define TEX_SIZE   64    /* texture is TEX_SIZE x TEX_SIZE, must be a power of two */
 #define LIGHT_LEVELS 64
 

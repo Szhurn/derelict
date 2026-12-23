@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include "console.h"
 #include <stdlib.h>
+#include "fixed.h"
+#include "mesh.h"
 
 /* ---- Palette ----------------------------------------------------------------
  * We decide what each color index means. Keeping it organized now saves
@@ -44,24 +46,7 @@ static void build_palette(void)
     palette[COL_WHITE] = 0xFFFFFF;
 }
 
-/* ---- Fixed-point math -------------------------------------------------------
- * fix:   24.8 fixed point, so FIX(1) = 256 means 1.0
- * angle: 2^32 = one full turn
- */
-#define FIX_SHIFT  8
-#define FIX_SCALE  (1 << FIX_SHIFT)
-
-typedef int32_t  fix;     /* 24.8 fixed point */
-typedef uint32_t angle;   /* 2^32 = one full turn; MUST be unsigned so it wraps */
-
-#define FIX(n)  ((fix)((n) * FIX_SCALE))                     /* number  -> fix   */
-#define DEG(d)  ((angle)((d) / 360.0 * 4294967296.0))        /* degrees -> angle */
-
-
-static fix fix_mul(fix a, fix b)
-{
-    return (int32_t)(((int64_t)a * b) >> FIX_SHIFT);
-}
+/* ---- Trig (fixed-point sine table) ----------------------------------------- */
 
 static fix sin_table[1024];   /* sin over one full turn, in 24.8 fixed point */
 
@@ -76,10 +61,6 @@ static fix fix_cos(angle a)   /* sin, a quarter turn (2^30) ahead */
 }
 
 /* ---- 3D math ---------------------------------------------------------------- */
-typedef struct { fix x, y, z; } Vec3;
-typedef struct { fix m[3][3]; } Mat3;   /* m[row][col] */
-
-
 
 /* Rotate around Y by ay, then around X by ax. */
 static Mat3 mat_rotation(angle ax, angle ay)
@@ -103,28 +84,6 @@ static Vec3 mat_apply(const Mat3 *m, Vec3 v)
     return r;
 }
 
-static fix vec_dot(Vec3 a, Vec3 b)
-{
-    return fix_mul(a.x, b.x) + fix_mul(a.y, b.y) + fix_mul(a.z, b.z);
-}
-
-static Vec3 vec_add(Vec3 a, Vec3 b)
-{
-    Vec3 r;
-    r.x = a.x + b.x;
-    r.y = a.y + b.y;
-    r.z = a.z + b.z;
-    return r;
-}
-
-static Vec3 vec_sub(Vec3 a, Vec3 b)
-{
-    Vec3 r;
-    r.x = a.x - b.x;
-    r.y = a.y - b.y;
-    r.z = a.z - b.z;
-    return r;
-}
 
 static uint32_t isqrt64(uint64_t n) {
     uint32_t r = 0;
@@ -140,18 +99,10 @@ static uint32_t isqrt64(uint64_t n) {
 
 
 /* ---- Meshes ---------------------------------------------------------------- */
-#define MAX_MESH_VERTS 256
-#define TEXELS_PER_UNIT 32
+
 
 static Texture panel_tex;
-
-typedef struct {
-    const Vec3* verts; int vert_count;
-    const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
-    Vec3* normals;
-    int (*uvs)[3][2];
-    const Texture *tex;
-} Mesh;
+static Mesh console_mesh;
 
 Vec3 vec_cross(Vec3 a, Vec3 b) {
     Vec3 result;
@@ -163,73 +114,6 @@ Vec3 vec_cross(Vec3 a, Vec3 b) {
     return result;
 }
 
-static void mesh_build_normals(Mesh* m) {
-    for (int t = 0; t < m->tri_count; t++) {
-        int ia = m->tris[t][0];
-        int ib = m->tris[t][1];
-        int ic = m->tris[t][2];
-
-        Vec3 a = m->verts[ia];
-        Vec3 b = m->verts[ib];
-        Vec3 c = m->verts[ic];
-
-        Vec3 u = vec_sub(b, a);
-        Vec3 v = vec_sub(c, a);
-
-        int64_t nx = (int64_t)u.y * v.z - (int64_t)u.z * v.y;
-        int64_t ny = (int64_t)u.z * v.x - (int64_t)u.x * v.z;
-        int64_t nz = (int64_t)u.x * v.y - (int64_t)u.y * v.x;
-
-        float fx = (float)nx, fy = (float)ny, fz = (float)nz;
-        float length = sqrtf(fx * fx + fy * fy + fz * fz);
-
-        if (length > 0.000001f) {
-            m->normals[t].x = (fix)lroundf(nx / length * FIX_SCALE);
-            m->normals[t].y = (fix)lroundf(ny / length * FIX_SCALE);
-            m->normals[t].z = (fix)lroundf(nz / length * FIX_SCALE);
-        }
-        else {
-            m->normals[t].x = 0;
-            m->normals[t].y = 0;
-            m->normals[t].z = 0;
-
-        }
-
-    }
-}
-
-static void mesh_build_uvs(Mesh *m) 
-{
-    for (int t = 0; t < m->tri_count; t++) {
-        Vec3 n = m->normals[t];
-        int ax = abs(n.x);
-        int ay = abs(n.y);
-        int az = abs(n.z);
-
-        int sx = (n.x > 0) - (n.x < 0);
-        int sz = (n.z > 0) - (n.z < 0);
-
-        for (int k = 0; k < 3; k++) {
-            Vec3 p = m->verts[m->tris[t][k]];
-            int u, v;
-            if (ax >= ay && ax >= az) {
-                u = p.z * sx;
-                v = -p.y;
-            }
-            else if (ay >= ax && ay >= az) {
-                u = p.x;
-                v = p.z;
-            }
-            else {
-                u = p.x * -sz;
-                v = -p.y;
-            }
-            m->uvs[t][k][0] = u * TEXELS_PER_UNIT;
-            m->uvs[t][k][1] = v * TEXELS_PER_UNIT;
-            
-        }
-    }
-}
 
 /* ---- Camera and projection ------------------------------------------------- */
 #define FOCAL  480         /* focal length in pixels: bigger = narrower view */
@@ -407,6 +291,7 @@ void game_init(void)
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 
     mesh_build_uvs(&room_mesh);
+    mdl_load(&console_mesh, "testingdere.mdl");
 }
 
 void game_tick(const Input *in)
@@ -531,4 +416,6 @@ void game_draw(void)
     draw_mesh(&cube_mesh, cube2_pos, &rot, &view);
 
     draw_mesh(&room_mesh, (Vec3) { 0, 0, 0 }, & still, & view);
+
+    draw_mesh(&console_mesh, (Vec3) { FIX(-2), FIX(-0.2), FIX(0) }, &still, & view);
 }

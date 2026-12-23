@@ -23,7 +23,8 @@ FetchContent_MakeAvailable(SDL3)
 add_executable(derelict
     src/main.c      # platform layer: window, input, timing, presenting the frame
     src/gfx.c       # drawing primitives: pixels, lines 
-    src/game.c      
+    src/game.c
+    src/model.c
 )
 
 add_custom_command(TARGET derelict POST_BUILD
