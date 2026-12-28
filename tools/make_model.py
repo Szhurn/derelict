@@ -157,6 +157,16 @@ def main():
         if (uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx) == (0, 0, 0):
             degenerate += 1
 
+    # Flat UVs: all three corners on one line in the texture. The face then
+    # smears a single line of texels across itself (streaks that shimmer).
+    flat_uv = 0
+    for _, tri in tris:
+        if any(vt is None for _, vt in tri):
+            continue
+        (u0, v0), (u1, v1), (u2, v2) = (uvs[vt] for _, vt in tri)
+        if abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0)) < 1e-9:
+            flat_uv += 1
+
     data = bytearray()
     data += struct.pack("<4sHHHHI", b"DMDL", VERSION, len(verts), len(tris), len(tex_names), 0)
     for name in tex_names:
@@ -179,6 +189,9 @@ def main():
         print(f"  texture {i}: {name}")
     if missing_uv:
         print(f"  WARNING: {missing_uv} triangle corners have no UV (set to 0,0) -- unwrap in Blender")
+    if flat_uv:
+        print(f"  WARNING: {flat_uv} of {len(tris)} triangles have zero-area UVs "
+              f"(texture will streak) -- re-unwrap in Blender (Edit Mode, A, U)")
     if degenerate:
         print(f"  WARNING: {degenerate} degenerate (zero-area) triangles")
 
