@@ -46,6 +46,7 @@ typedef struct {
 
 void mesh_build_normals(Mesh* m);
 void mesh_build_uvs(Mesh* m);
+const Texture* tex_get(const char* name);
 bool mdl_load(Mesh* m, const char* name);
 
 #endif

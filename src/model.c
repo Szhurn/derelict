@@ -77,6 +77,7 @@ void mesh_build_uvs(Mesh* m)
 static uint32_t mesh_pool[256 * 1024];
 static size_t mesh_used = 0;
 static Texture model_textures[MAX_MODEL_TEXTURES];
+static char model_texture_names[MAX_MODEL_TEXTURES][32];
 
 static int model_tex_used = 0;
 
@@ -108,6 +109,25 @@ static int32_t rd32(const uint8_t *p) {
         ((uint32_t)p[3] << 24);
     return (int32_t)value;
 }
+const Texture* tex_get(const char* name) {
+    if (!name || strlen(name) > 31) {
+        return gfx_checker();
+    }
+    for (int i = 0; i < model_tex_used; i++) {
+        if (strcmp(model_texture_names[i], name) == 0) {
+            return &model_textures[i];
+        }
+    }
+    if (model_tex_used < MAX_MODEL_TEXTURES) {
+        if (tex_load(&model_textures[model_tex_used], name)) {
+            strcpy(model_texture_names[model_tex_used], name);
+            const Texture* result = &model_textures[model_tex_used];
+            model_tex_used++;
+            return result;
+        }
+    }
+    return gfx_checker();
+}
 
 bool mdl_load(Mesh* m, const char* name)
 {
@@ -138,7 +158,7 @@ bool mdl_load(Mesh* m, const char* name)
     const uint8_t *names = f + 16;
     const uint8_t *vp = names + nx * 32;
     const uint8_t *tp = vp + nv * 12;
-    
+    //VALIDATE
     for (int t = 0; t < nt; t++) {
         const uint8_t* p = tp + t * 32;
         uint16_t tex_idx = rd16(p + 6);
@@ -154,8 +174,8 @@ bool mdl_load(Mesh* m, const char* name)
             }
         }
     }
+    //ALLOC MESH ARR
     size_t pool_start = mesh_used;
-
     Vec3* verts = mesh_alloc(nv * sizeof(Vec3));
     int (*tris)[3] = mesh_alloc(nt * sizeof(int[3]));
     Vec3* normals = mesh_alloc(nt * sizeof(Vec3));
@@ -167,19 +187,13 @@ bool mdl_load(Mesh* m, const char* name)
         plat_free_file(f);
         return false;
     }
-
+    //LOAD
     const Texture* loaded_textures[MAX_MESH_TEXTURES];
     for (int i = 0; i < nx; i++) {
         char tex_name[32];
         memcpy(tex_name, names + i * 32, 32);
         tex_name[31] = '\0';
-        if ( model_tex_used < MAX_MODEL_TEXTURES && tex_load(&model_textures[model_tex_used], tex_name)) {
-            loaded_textures[i] = &model_textures[model_tex_used];
-            model_tex_used++;
-        }
-        else {
-            loaded_textures[i] = gfx_checker();
-        }
+        loaded_textures[i] = tex_get(tex_name);
     }
 
     for (int i = 0; i < nv; i++) {

@@ -101,8 +101,6 @@ static uint32_t isqrt64(uint64_t n) {
 
 /* ---- Meshes ---------------------------------------------------------------- */
 
-
-static Texture panel_tex;
 static Mesh console_mesh;
 
 Vec3 vec_cross(Vec3 a, Vec3 b) {
@@ -295,10 +293,7 @@ void game_init(void)
     }
     gfx_init();
     cube_mesh.textures[0] = gfx_checker();
-    room_mesh.textures[0] = &panel_tex;
-    if (!tex_load(&panel_tex, "panel.tga")) {
-        room_mesh.textures[0] = gfx_checker();
-    }
+    room_mesh.textures[0] = tex_get("panel.tga");
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 

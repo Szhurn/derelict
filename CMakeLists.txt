@@ -27,9 +27,16 @@ add_executable(derelict
     src/model.c
 )
 
-add_custom_command(TARGET derelict POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:derelict>/assets)
+# Copy assets/ next to the exe on EVERY build, not only when the exe relinks.
+# A custom target with no OUTPUT is always out of date, so it always runs.
+# The exe's folder is pinned to the build root (the $<0:> stops Visual Studio's
+# multi-config builds adding a Debug/ subfolder), so the copy knows where to go
+# without depending on the exe, which would be a cycle.
+set_target_properties(derelict PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}$<0:>)
+add_custom_target(copy_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets ${CMAKE_BINARY_DIR}/assets
+    COMMENT "Copying assets")
+add_dependencies(derelict copy_assets)
 
 if(MSVC)
     enable_language(ASM_MASM)
