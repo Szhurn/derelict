@@ -159,7 +159,16 @@ static const int cube_tris[12][3] = {
 /* One normal per triangle, same order as cube_tris. */
 static Vec3 cube_normals[12];
 static int cube_uvs[12][3][2];
-static Mesh cube_mesh = { cube_verts, 8, cube_tris, 12, cube_normals, cube_uvs };
+static uint8_t cube_tri_tex[12];
+static Mesh cube_mesh = {
+    .verts = cube_verts,
+    .vert_count = 8,
+    .tris = cube_tris,
+    .tri_count = 12,
+    .normals = cube_normals,
+    .uvs = cube_uvs,
+    .tri_tex = cube_tri_tex
+};
 
 static Vec3  cube_pos   = { 0, 0, FIX(1) };
 static Vec3  cube2_pos   = { FIX(1.5), FIX(0.5), FIX(-1) };
@@ -193,13 +202,15 @@ static const int room_tris[12][3] = {
 
 static Vec3 room_normals[12];
 static int room_uvs[12][3][2];
+static uint8_t room_tri_tex[12];
 static Mesh room_mesh = {
     .verts = room_verts,
     .vert_count = 8,
     .tris = room_tris,
     .tri_count = 12,
     .uvs = room_uvs,
-    .normals = room_normals
+    .normals = room_normals,
+    .tri_tex = room_tri_tex
 };
 
 typedef struct { Vec3 p; int u, v; } ClipVert;
@@ -282,10 +293,10 @@ void game_init(void)
         sin_table[i] = (fix)lroundf(sinf((float)i * 6.2831853f / 1024.0f) * FIX_SCALE);
     }
     gfx_init();
-    cube_mesh.tex = gfx_checker();
-    room_mesh.tex = &panel_tex;
+    cube_mesh.textures[0] = gfx_checker();
+    room_mesh.textures[0] = &panel_tex;
     if (!tex_load(&panel_tex, "panel.tga")) {
-        room_mesh.tex = gfx_checker();
+        room_mesh.textures[0] = gfx_checker();
     }
     mesh_build_normals(&cube_mesh);
     mesh_build_normals(&room_mesh);
@@ -395,10 +406,10 @@ static void draw_mesh(const Mesh *m, Vec3 pos, const Mat3* rot, const Mat3* view
             v[k].u = ((int64_t)out[k].u * v[k].iz) / 256;
             v[k].v = ((int64_t)out[k].v * v[k].iz) / 256;
         }
-
-        gfx_triangle(&v[0], &v[1], &v[2], base, m->tex);
+        const Texture* tex = m->textures[m->tri_tex[t]];
+        gfx_triangle(&v[0], &v[1], &v[2], base, tex);
         if (count == 4)
-            gfx_triangle(&v[0], &v[2], &v[3], base, m->tex);
+            gfx_triangle(&v[0], &v[2], &v[3], base, tex);
     }
 }
 

@@ -6,6 +6,8 @@
 
 #define MAX_MESH_VERTS 4096
 #define TEXELS_PER_UNIT 32
+#define MAX_MESH_TEXTURES 8
+
 
 typedef struct { fix x, y, z; } Vec3;
 typedef struct { fix m[3][3]; } Mat3;   /* m[row][col] */
@@ -38,7 +40,8 @@ typedef struct {
     const int (*tris)[3]; int tri_count; //a pointer to rows of 3 ints
     Vec3* normals;
     int (*uvs)[3][2];
-    const Texture* tex;
+    const Texture* textures[MAX_MESH_TEXTURES];
+    uint8_t* tri_tex;
 } Mesh;
 
 void mesh_build_normals(Mesh* m);
