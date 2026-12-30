@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "fixed.h"
 #include "mesh.h"
+#include "SDL3/SDL_log.h"
 
 /* ---- Palette ----------------------------------------------------------------
  * We decide what each color index means. Keeping it organized now saves
@@ -302,7 +303,9 @@ void game_init(void)
     mesh_build_normals(&room_mesh);
     mesh_build_uvs(&cube_mesh); 
     mesh_build_uvs(&room_mesh);
-    mdl_load(&console_mesh, "testingdere.mdl");
+    if (!mdl_load(&console_mesh, "console.mdl")) {
+        SDL_Log(" failed to init console");
+    }
 }
 
 void game_tick(const Input *in)

@@ -139,28 +139,47 @@ bool mdl_load(Mesh* m, const char* name)
     const uint8_t *vp = names + nx * 32;
     const uint8_t *tp = vp + nv * 12;
     
-    for (int i = 0; i < nx; i++) {
-        char tex_name[32];
-        memcpy(tex_name, names + i * 32, 32);
-        tex_name[31] = '\0';
-        if ( model_tex_used < MAX_MODEL_TEXTURES && tex_load(&model_textures[model_tex_used], tex_name)) {
-            m->textures[i] = &model_textures[model_tex_used];
-            model_tex_used++;
+    for (int t = 0; t < nt; t++) {
+        const uint8_t* p = tp + t * 32;
+        uint16_t tex_idx = rd16(p + 6);
+        if (tex_idx >= nx) {
+            plat_free_file(f);
+            return false;
         }
-        else {
-            m->textures[i] = gfx_checker();
+        for (int k = 0; k < 3; k++) {
+            uint16_t idx = rd16(p + k * 2);
+            if (idx >= nv) {
+                plat_free_file(f);
+                return false;
+            }
         }
     }
+    size_t pool_start = mesh_used;
 
-    Vec3 *verts = mesh_alloc(nv * sizeof(Vec3));
+    Vec3* verts = mesh_alloc(nv * sizeof(Vec3));
     int (*tris)[3] = mesh_alloc(nt * sizeof(int[3]));
     Vec3* normals = mesh_alloc(nt * sizeof(Vec3));
     int (*uvs)[3][2] = mesh_alloc(nt * sizeof(int[3][2]));
     uint8_t* tri_tex = mesh_alloc(nt * sizeof(uint8_t));
 
     if (!verts || !tris || !normals || !uvs || !tri_tex) {
+        mesh_used = pool_start;
         plat_free_file(f);
         return false;
+    }
+
+    const Texture* loaded_textures[MAX_MESH_TEXTURES];
+    for (int i = 0; i < nx; i++) {
+        char tex_name[32];
+        memcpy(tex_name, names + i * 32, 32);
+        tex_name[31] = '\0';
+        if ( model_tex_used < MAX_MODEL_TEXTURES && tex_load(&model_textures[model_tex_used], tex_name)) {
+            loaded_textures[i] = &model_textures[model_tex_used];
+            model_tex_used++;
+        }
+        else {
+            loaded_textures[i] = gfx_checker();
+        }
     }
 
     for (int i = 0; i < nv; i++) {
@@ -173,22 +192,10 @@ bool mdl_load(Mesh* m, const char* name)
     for (int t = 0; t < nt; t++) {
         const uint8_t *p = tp + t * 32;
         uint16_t tex_idx = rd16(p + 6);
-        if (tex_idx >= nx) {
-            plat_free_file(f);
-            return false;
-        }
-        if (tex_idx <= MAX_MESH_TEXTURES) {
-            plat_free_file(f);
-            return false;
-        }
         tri_tex[t] = (uint8_t)tex_idx;
-        const Texture* tex = m->textures[tex_idx];
+        const Texture* tex = loaded_textures[tex_idx];
         for (int k = 0; k < 3; k++) {
             uint16_t idx = rd16(p + k * 2);
-            if (idx >= nv) {
-                plat_free_file(f);
-                return false;
-            }
             tris[t][k] = idx;
 
             int32_t u = rd32(p + 8 + k * 8);
@@ -207,6 +214,9 @@ bool mdl_load(Mesh* m, const char* name)
     m->uvs = uvs;
     m->tri_tex = tri_tex;
 
+    for (int i = 0; i < nx; i++) {
+        m->textures[i] = loaded_textures[i];
+    }
     mesh_build_normals(m);
     plat_free_file(f);
     return true;
